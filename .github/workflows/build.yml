@@ -18,11 +18,11 @@ jobs:
           arduino-cli config init
           arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core update-index
-          arduino-cli core install esp32:esp32
+          arduino-cli core install esp32:esp32@2.0.17
 
       - name: Install libraries
         run: |
-          arduino-cli lib install "NimBLE-Arduino@1.4.3"
+          arduino-cli lib install "NimBLE-Arduino""
           mkdir -p $HOME/Arduino/libraries
           git clone https://github.com/wakwak-koba/ESP32-NimBLE-Keyboard $HOME/Arduino/libraries/ESP32-NimBLE-Keyboard
       
