@@ -22,16 +22,16 @@ jobs:
 
       - name: Install libraries
         run: |
-          arduino-cli lib install "NimBLE-Arduino""
+          arduino-cli lib install NimBLE-Arduino
           mkdir -p $HOME/Arduino/libraries
           git clone https://github.com/wakwak-koba/ESP32-NimBLE-Keyboard $HOME/Arduino/libraries/ESP32-NimBLE-Keyboard
-      
+
       - name: Compile
         run: |
           mkdir -p sketch/VanlynOkeY
           cp "$(find . -name '*.ino' | head -n 1)" sketch/VanlynOkeY/VanlynOkeY.ino
           arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc --output-dir build sketch/VanlynOkeY
-     
+
       - uses: actions/upload-artifact@v4
         with:
           name: VanlynOkeY-bin
