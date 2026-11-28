@@ -31,7 +31,14 @@ jobs:
       - name: Compile
         run: |
           mkdir -p sketch/VanlynOkeY
-          cp "$(find . -name '*.ino' | head -n 1)" sketch/VanlynOkeY/VanlynOkeY.ino
+          echo "Mga .ino na nasa repo:"
+          find . -name '*.ino' -not -path './sketch/*' | while read f; do echo "$f  ($(wc -l < "$f") lines)"; done
+          if [ -f VanlynOkeY/VanlynOkeY.ino ]; then
+            cp VanlynOkeY/VanlynOkeY.ino sketch/VanlynOkeY/VanlynOkeY.ino
+          else
+            cp "$(find . -name '*.ino' -not -path './sketch/*' | head -n 1)" sketch/VanlynOkeY/VanlynOkeY.ino
+          fi
+          echo "Gagamitin: $(wc -l < sketch/VanlynOkeY/VanlynOkeY.ino) lines"
           arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=huge_app --output-dir build sketch/VanlynOkeY
 
       - uses: actions/upload-artifact@v4
