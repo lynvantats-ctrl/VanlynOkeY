@@ -22,8 +22,8 @@ const uint8_t COLS[5] = {5, 6, 7, 8, 9};
 // Layout from diagram (row-major, index = row*5 + col)
 const char* LABELS[25] = {
   "BGV", "1", "2", "3", "Melody",
-  "Vol-", "4", "5", "6", "Temp+",
-  "Vol+", "7", "8", "9", "Temp-",
+  "Vol+", "4", "5", "6", "Temp+",
+  "Vol-", "7", "8", "9", "Temp-",
   "Next", "Stop/Cancel", "0", "Play/Pause", "Reserve",
   "Left", "Up", "Ok/Select", "Down", "Right"
 };
@@ -32,9 +32,9 @@ struct KeyDef { uint8_t key; const MediaKeyReport* media; };
 
 const KeyDef MAP[25] = {
   {KEY_F1, 0}, {'1', 0}, {'2', 0}, {'3', 0}, {KEY_F2, 0},
-  {0, &KEY_MEDIA_VOLUME_DOWN}, {'4', 0}, {'5', 0}, {'6', 0}, {KEY_F3, 0},
-  {0, &KEY_MEDIA_VOLUME_UP}, {'7', 0}, {'8', 0}, {'9', 0}, {KEY_F4, 0},
-  {0, &KEY_MEDIA_NEXT_TRACK}, {0, &KEY_MEDIA_STOP}, {'0', 0}, {0, &KEY_MEDIA_PLAY_PAUSE}, {KEY_F5, 0},
+  {0, &KEY_MEDIA_VOLUME_UP}, {'4', 0}, {'5', 0}, {'6', 0}, {KEY_F3, 0},
+  {0, &KEY_MEDIA_VOLUME_DOWN}, {'7', 0}, {'8', 0}, {'9', 0}, {KEY_F4, 0},
+  {0, &KEY_MEDIA_NEXT_TRACK}, {0, &KEY_MEDIA_STOP}, {'0', 0}, {0, &KEY_MEDIA_PLAY_PAUSE}, {0, &KEY_MEDIA_MUTE},
   {KEY_LEFT_ARROW, 0}, {KEY_UP_ARROW, 0}, {KEY_RETURN, 0}, {KEY_DOWN_ARROW, 0}, {KEY_RIGHT_ARROW, 0}
 };
 
