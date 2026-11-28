@@ -1,9 +1,5 @@
 #include <BleKeyboard.h>
-#if defined(USE_NIMBLE)
-#include <NimBLEDevice.h>
-#else
-#include <BLEDevice.h>
-#endif
+#include <NimBLEDevice.h>   // NimBLE lang (hindi Bluedroid)
 
 BleKeyboard Keyboard("VanlynOkeY");
 
@@ -110,8 +106,9 @@ void setup() {
   }
 
   Keyboard.begin();
+  delay(200);                         // hayaang magsimula ang BLE advertising
   Serial.print("Bluetooth MAC: ");
-  Serial.println(BLEDevice::getAddress().toString().c_str());
+  Serial.println(NimBLEDevice::getAddress().toString().c_str());
 }
 
 void loop() {
