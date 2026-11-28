@@ -2,6 +2,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <WebSocketsClient.h>
+#include <WebSocketsServer.h>
 #include <BleKeyboard.h>
 #include <NimBLEDevice.h>
 
@@ -137,19 +138,46 @@ String buildMessage(int i) {
   return String("{\"key\":\"") + LABELS[i] + "\"}";
 }
 
-void wsEvent(WStype_t type, uint8_t* payload, size_t length) {
+String logBuf;                       // makikita sa http://192.168.4.1/test
+void logLine(const String& t) {
+  Serial.println(t);
+  logBuf += t + "\n";
+  if (logBuf.length() > 3000) logBuf.remove(0, logBuf.length() - 2000);
+}
+
+// ---- "Pekeng SongHub" para makita kung ano ang ipinapadala ng sariling remote app ng SongHub ----
+// Sa remote app, ilagay ang IP 192.168.4.1 at port 48083
+WebSocketsServer wsServer(48083);
+
+void wsServerEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length) {
   switch (type) {
     case WStype_CONNECTED:
-      Serial.println("SongHub: CONNECTED");
+      logLine("REMOTE APP connected (#" + String(num) + ")");
       break;
     case WStype_DISCONNECTED:
-      Serial.println("SongHub: disconnected");
+      logLine("REMOTE APP disconnected (#" + String(num) + ")");
       break;
     case WStype_TEXT:
-      Serial.printf("SongHub says: %s\n", (char*)payload);   // para makita ang format
+      logLine(String("REMOTE: ") + (char*)payload);
       break;
-    default:
+    case WStype_BIN: {
+      String h = "REMOTE bin: ";
+      for (size_t i = 0; i < length && i < 32; i++) { char b[4]; snprintf(b, sizeof(b), "%02X ", payload[i]); h += b; }
+      logLine(h);
       break;
+    }
+    default: break;
+  }
+}
+
+void wsEvent(WStype_t type, uint8_t* payload, size_t length) {
+  switch (type) {
+    case WStype_CONNECTED:    logLine("CONNECTED sa SongHub"); break;
+    case WStype_DISCONNECTED: logLine("DISCONNECTED sa SongHub"); break;
+    case WStype_TEXT:         logLine(String("RX: ") + (char*)payload); break;
+    case WStype_BIN:          logLine("RX binary, bytes: " + String((unsigned)length)); break;
+    case WStype_ERROR:        logLine("WS ERROR"); break;
+    default: break;
   }
 }
 
@@ -168,6 +196,7 @@ void netTask(void*) {
   uint32_t lastInfo = 0;
   for (;;) {
     server.handleClient();
+    wsServer.loop();
 
     const int stations = WiFi.softAPgetStationNum();
     if (stations > 0) {
@@ -176,7 +205,7 @@ void netTask(void*) {
         ws.onEvent(wsEvent);
         ws.setReconnectInterval(2000);
         wsStarted = true;
-        Serial.println("May phone na nakakonekta sa hotspot. Kumokonekta sa SongHub...");
+        logLine("May phone na nakakonekta sa hotspot. Kumokonekta sa SongHub...");
       }
       ws.loop();
     } else if (wsStarted) {
@@ -190,9 +219,9 @@ void netTask(void*) {
       if (wsStarted && ws.isConnected()) {
         String m = buildMessage(idx);
         ws.sendTXT(m);
-        Serial.printf("Sent to SongHub: %s\n", m.c_str());
+        logLine("TX: " + m);
       } else {
-        Serial.println("Hindi pa nakakonekta sa SongHub - hindi naipadala.");
+        logLine("Hindi pa nakakonekta sa SongHub - hindi naipadala.");
       }
     }
 
@@ -210,7 +239,7 @@ String buildPage() {
     "<title>VanlynOkeY</title><style>body{font-family:sans-serif;background:#111;color:#fff;text-align:center}"
     ".g{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:8px}"
     "button{padding:16px 2px;font-size:13px;border:0;border-radius:8px;background:#ff4500;color:#fff}"
-    "button:active{background:#0af}</style></head><body><h3>VanlynOkeY Remote</h3><p>Wi-Fi Mode</p><div class=g>");
+    "button:active{background:#0af}</style></head><body><h3>VanlynOkeY Remote</h3><p>Wi-Fi Mode - <a href=/test style=color:#0af>Test SongHub</a></p><div class=g>");
   for (int i = 0; i < 25; i++) {
     h += "<button onclick=\"fetch('/k?i=" + String(i) + "')\">" + LABELS[i] + "</button>";
   }
@@ -221,6 +250,35 @@ String buildPage() {
 void sendJson(const String& body) {
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.send(200, "application/json", body);
+}
+
+const char TEST_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html><html><head>
+<meta name=viewport content='width=device-width,initial-scale=1'><title>Test SongHub</title>
+<style>body{font-family:sans-serif;background:#111;color:#fff;padding:8px}
+button{padding:10px;margin:3px;border:0;border-radius:6px;background:#ff4500;color:#fff}
+input{width:95%;padding:8px}pre{background:#000;color:#0f0;padding:6px;min-height:150px;white-space:pre-wrap}</style></head><body>
+<h3>Test SongHub</h3>
+<p>Pindutin ang isa, tapos tingnan kung may lumabas na "1" sa SongHub (number entry screen):</p>
+<div id=b></div>
+<input id=m placeholder='sariling mensahe'><button onclick="s(document.getElementById('m').value)">Send</button>
+<h4>Log</h4><pre id=l></pre>
+<script>
+const P=['1','{"key":"1"}','{"type":"key","key":"1"}','{"cmd":"1"}','key:1','{"type":"number","value":"1"}','{"number":1}','{"action":"press","key":"1"}'];
+function s(v){fetch('/send?m='+encodeURIComponent(v));}
+const b=document.getElementById('b');
+P.forEach(v=>{const x=document.createElement('button');x.textContent=v;x.onclick=()=>s(v);b.appendChild(x);});
+setInterval(()=>fetch('/log').then(r=>r.text()).then(t=>{const l=document.getElementById('l');l.textContent=t;}),1500);
+</script></body></html>)rawliteral";
+
+void handleSend() {
+  String m = server.arg("m");
+  if (ws.isConnected()) {
+    ws.sendTXT(m);
+    logLine("TX: " + m);
+  } else {
+    logLine("Hindi nakakonekta sa SongHub");
+  }
+  sendJson("{}");
 }
 
 void handleKey() {
@@ -286,7 +344,12 @@ void setup() {
     WiFi.softAP(AP_SSID, AP_PASS);      // IP: 192.168.4.1
     server.on("/", []() { server.send(200, "text/html", buildPage()); });
     server.on("/k", handleKey);
+    wsServer.begin();                       // port 48083 (para sa sniff ng remote app)
+    wsServer.onEvent(wsServerEvent);
     server.on("/event", handleEvent);
+    server.on("/test", []() { server.send_P(200, "text/html", TEST_PAGE); });
+    server.on("/send", handleSend);
+    server.on("/log", []() { server.send(200, "text/plain", logBuf); });
     server.on("/status", []() { sendJson("{\"mode\":\"wifi\"}"); });
     server.begin();
     evQueue = xQueueCreate(16, sizeof(int));
@@ -308,6 +371,70 @@ void loop() {
 
   if (!wifiMode) {
     if (connected != wasConnected) {
+      wasConnected = connected;
+      Serial.println(connected ? "BLE connected" : "BLE disconnected");
+    }
+    if (now - lastStatusAt >= 2000) {
+      lastStatusAt = now;
+      Serial.printf("BLE status: %s\n", connected ? "connected" : "not connected");
+    }
+  }
+
+  for (uint8_t row = 0; row < ROW_COUNT; ++row) {
+    for (uint8_t col = 0; col < COL_COUNT; ++col) {
+      ButtonState &button = buttons[row][col];
+      const bool current = pressedNow[row][col];
+      const bool isTemp = (row == 1 && col == 4);   // Temp+
+
+      if (current != button.rawPressed) {
+        button.rawPressed = current;
+        button.changedAt = now;
+      }
+
+      if (button.staPressed != button.rawPressed &&
+          now - button.changedAt >= DEBOUNCE_MS) {
+        button.staPressed = button.rawPressed;
+        if (button.staPressed) {
+          Serial.printf("Button detected: row %u, column %u; %s\n",
+                        row + 1, col + 1, wifiMode ? "WiFi" : (connected ? "BLE connected" : "BLE not connected"));
+          if (isTemp) {
+            tempPressedAt = now;        // hintayin kung maikli o mahaba ang pindot
+            tempLongDone = false;
+          } else {
+            dispatchButton(row, col);
+          }
+        } else if (isTemp) {
+          // Maikling pindot lang ang Temp+ = normal na Temp+
+          if (!tempLongDone && tempPressedAt && now - tempPressedAt < LONG_PRESS_MS) {
+            dispatchButton(row, col);
+          }
+          tempPressedAt = 0;
+        }
+      }
+    }
+  }
+
+  // Alternatibo: Vol+ at Vol- sabay na hawak ng 3 segundo -> lipat ng mode
+  // (para gumana kahit may problema ang Temp+)
+  const bool combo = buttons[1][0].staPressed && buttons[2][0].staPressed;
+  if (!combo) {
+    comboArmed = true;      // kailangan munang nabitawan bago mabilang
+    comboAt = 0;
+  } else if (comboArmed) {
+    if (!comboAt) comboAt = now;
+    else if (now - comboAt >= LONG_PRESS_MS) switchMode();
+  }
+
+  // Temp+ hawak ng 3 segundo -> lipat ng mode
+  if (buttons[1][4].staPressed && tempPressedAt && !tempLongDone &&
+      now - tempPressedAt >= LONG_PRESS_MS) {
+    tempLongDone = true;
+    switchMode();
+  }
+
+  delay(5);
+}
+= wasConnected) {
       wasConnected = connected;
       Serial.println(connected ? "BLE connected" : "BLE disconnected");
     }
