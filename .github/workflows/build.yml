@@ -29,18 +29,17 @@ jobs:
 
       - name: Compile
         run: |
-          mkdir -p sketch/VanlynOkeY
+          mkdir -p sketch/VanlynOkeY_Keypad
           echo "Mga .ino na nasa repo:"
           find . -name '*.ino' -not -path './sketch/*' | while read f; do echo "$f  ($(wc -l < "$f") lines)"; done
-          if [ -f VanlynOkeY/VanlynOkeY.ino ]; then
-            cp VanlynOkeY/VanlynOkeY.ino sketch/VanlynOkeY/VanlynOkeY.ino
-          else
-            cp "$(find . -name '*.ino' -not -path './sketch/*' | head -n 1)" sketch/VanlynOkeY/VanlynOkeY.ino
-          fi
-          echo "Gagamitin: $(wc -l < sketch/VanlynOkeY/VanlynOkeY.ino) lines"
-          arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=huge_app --output-dir build sketch/VanlynOkeY
+          SRC="$(find . -name 'VanlynOkeY_Keypad.ino' -not -path './sketch/*' | head -n 1)"
+          if [ -z "$SRC" ]; then SRC="$(find . -name '*.ino' -not -path './sketch/*' | head -n 1)"; fi
+          echo "Gagamitin: $SRC ($(wc -l < "$SRC") lines)"
+          cp "$SRC" sketch/VanlynOkeY_Keypad/VanlynOkeY_Keypad.ino
+          arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=huge_app --output-dir build sketch/VanlynOkeY_Keypad
 
       - uses: actions/upload-artifact@v4
         with:
           name: VanlynOkeY-bin
           path: build/*.bin
+          
