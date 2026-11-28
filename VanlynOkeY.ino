@@ -66,13 +66,13 @@ void sendButtonKey(uint8_t row, uint8_t col) {
     case 6:  sendKeyboardKey('4'); break;
     case 7:  sendKeyboardKey('5'); break;
     case 8:  sendKeyboardKey('6'); break;
-    case 9:  sendKeyboardKey('+'); break;                     // Temp+ in SongHub
+    case 9:  sendKeyboardKey(KEY_F3); break;                     // Temp+ in SongHub
 
     case 10: sendMediaKey(KEY_MEDIA_VOLUME_DOWN); break;        // Vol-
     case 11: sendKeyboardKey('7'); break;
     case 12: sendKeyboardKey('8'); break;
     case 13: sendKeyboardKey('9'); break;
-    case 14: sendKeyboardKey('-'); break;                     // Temp- in SongHub
+    case 14: sendKeyboardKey(KEY_F4); break;                     // Temp- in SongHub
 
     case 15: sendMediaKey(KEY_MEDIA_NEXT_TRACK); break;          // Next Song
     case 16: sendMediaKey(KEY_MEDIA_STOP); break;                // Stop/Cancel
