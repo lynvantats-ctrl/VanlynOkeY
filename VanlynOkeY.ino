@@ -1,11 +1,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <BleKeyboard.h>
-#if defined(USE_NIMBLE)
 #include <NimBLEDevice.h>
-#else
-#include <BLEDevice.h>
-#endif
 
 BleKeyboard Keyboard("VanlynOkeY");
 
@@ -159,7 +155,7 @@ void setup() {
   Serial.print("WiFi AP IP: ");
   Serial.println(WiFi.softAPIP());
   Serial.print("Bluetooth MAC: ");
-  Serial.println(BLEDevice::getAddress().toString().c_str());
+  Serial.println(NimBLEDevice::getAddress().toString().c_str());
 }
 
 void loop() {
