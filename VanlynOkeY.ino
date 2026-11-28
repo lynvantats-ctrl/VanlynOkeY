@@ -44,6 +44,8 @@ bool wifiMode = false;                 // false = Bluetooth mode (default)
 constexpr uint32_t LONG_PRESS_MS = 3000;   // gaano katagal pipindutin ang Temp+
 uint32_t tempPressedAt = 0;
 bool tempLongDone = false;
+uint32_t comboAt = 0;          // Vol+ at Vol- sabay (alternatibong paglipat ng mode)
+bool comboArmed = false;
 Preferences prefs;
 volatile uint32_t eventSeq = 0;        // bilang ng button events (WiFi mode)
 volatile int eventIdx = -1;            // huling button (0-24)
@@ -347,6 +349,17 @@ void loop() {
         }
       }
     }
+  }
+
+  // Alternatibo: Vol+ at Vol- sabay na hawak ng 3 segundo -> lipat ng mode
+  // (para gumana kahit may problema ang Temp+)
+  const bool combo = buttons[1][0].staPressed && buttons[2][0].staPressed;
+  if (!combo) {
+    comboArmed = true;      // kailangan munang nabitawan bago mabilang
+    comboAt = 0;
+  } else if (comboArmed) {
+    if (!comboAt) comboAt = now;
+    else if (now - comboAt >= LONG_PRESS_MS) switchMode();
   }
 
   // Temp+ hawak ng 3 segundo -> lipat ng mode
