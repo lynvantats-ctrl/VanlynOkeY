@@ -36,6 +36,12 @@ bool pressedNow[ROW_COUNT][COL_COUNT];
 bool wasConnected = false;
 uint32_t lastStatusAt = 0;
 
+// ---- Mode: pinindot ba ang Temp+ pagkabukas? ----
+// Temp+ = row 2 (GPIO1) x column 5 (GPIO9)
+bool wifiMode = false;                 // false = Bluetooth mode (default)
+volatile uint32_t eventSeq = 0;        // bilang ng button events (WiFi mode)
+volatile int eventIdx = -1;            // huling button (0-24)
+
 void sendKeyboardKey(uint8_t key) {
   Keyboard.releaseAll();
   delay(30);
@@ -66,13 +72,13 @@ void sendButtonKey(uint8_t row, uint8_t col) {
     case 6:  sendKeyboardKey('4'); break;
     case 7:  sendKeyboardKey('5'); break;
     case 8:  sendKeyboardKey('6'); break;
-    case 9:  sendKeyboardKey(KEY_F3); break;                     // Temp+ in SongHub
+    case 9:  sendKeyboardKey(KEY_F3); break;                       // Temp+
 
     case 10: sendMediaKey(KEY_MEDIA_VOLUME_DOWN); break;        // Vol-
     case 11: sendKeyboardKey('7'); break;
     case 12: sendKeyboardKey('8'); break;
     case 13: sendKeyboardKey('9'); break;
-    case 14: sendKeyboardKey(KEY_F4); break;                     // Temp- in SongHub
+    case 14: sendKeyboardKey(KEY_F4); break;                       // Temp-
 
     case 15: sendMediaKey(KEY_MEDIA_NEXT_TRACK); break;          // Next Song
     case 16: sendMediaKey(KEY_MEDIA_STOP); break;                // Stop/Cancel
@@ -108,14 +114,17 @@ void scanMatrix() {
   }
 }
 
+void recordEvent(int i) {
+  eventIdx = i;
+  eventSeq++;
+}
+
 String buildPage() {
   String h = F("<!DOCTYPE html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
     "<title>VanlynOkeY</title><style>body{font-family:sans-serif;background:#111;color:#fff;text-align:center}"
     ".g{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:8px}"
     "button{padding:16px 2px;font-size:13px;border:0;border-radius:8px;background:#ff4500;color:#fff}"
-    "button:active{background:#0af}</style></head><body><h3>VanlynOkeY Remote</h3><p>BLE: ");
-  h += Keyboard.isConnected() ? "Connected" : "Not connected";
-  h += "</p><div class=g>";
+    "button:active{background:#0af}</style></head><body><h3>VanlynOkeY Remote</h3><p>Wi-Fi Mode</p><div class=g>");
   for (int i = 0; i < 25; i++) {
     h += "<button onclick=\"fetch('/k?i=" + String(i) + "')\">" + LABELS[i] + "</button>";
   }
@@ -123,14 +132,33 @@ String buildPage() {
   return h;
 }
 
+void sendJson(const String& body) {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.send(200, "application/json", body);
+}
+
 void handleKey() {
   if (server.hasArg("i")) {
     int i = server.arg("i").toInt();
-    if (i >= 0 && i < 25 && Keyboard.isConnected()) {
-      sendButtonKey(i / COL_COUNT, i % COL_COUNT);
-    }
+    if (i >= 0 && i < 25) recordEvent(i);
   }
-  server.send(200, "text/plain", "ok");
+  sendJson("{\"ok\":true}");
+}
+
+void handleEvent() {
+  String b = "{\"seq\":" + String(eventSeq) + ",\"idx\":" + String(eventIdx);
+  if (eventIdx >= 0 && eventIdx < 25) b += ",\"name\":\"" + String(LABELS[eventIdx]) + "\"";
+  b += "}";
+  sendJson(b);
+}
+
+bool tempPlusHeld() {
+  pinMode(colPins[4], OUTPUT);
+  digitalWrite(colPins[4], LOW);
+  delay(50);
+  bool held = digitalRead(rowPins[1]) == LOW;
+  pinMode(colPins[4], INPUT_PULLUP);
+  return held;
 }
 
 void setup() {
@@ -145,33 +173,49 @@ void setup() {
     pinMode(colPins[col], INPUT_PULLUP);
   }
 
-  Keyboard.begin();
+  // Hawak ang Temp+ pagkabukas (mga 0.3 segundo) -> Wi-Fi Mode
+  if (tempPlusHeld()) {
+    delay(300);
+    wifiMode = tempPlusHeld();
+  }
 
-  WiFi.mode(WIFI_AP);
-  WiFi.softAP(AP_SSID, AP_PASS);        // IP: 192.168.4.1
-  server.on("/", []() { server.send(200, "text/html", buildPage()); });
-  server.on("/k", handleKey);
-  server.begin();
-  Serial.print("WiFi AP IP: ");
-  Serial.println(WiFi.softAPIP());
-  Serial.print("Bluetooth MAC: ");
-  Serial.println(NimBLEDevice::getAddress().toString().c_str());
+  if (wifiMode) {
+    // Wag mag-trigger ng Temp+ event habang hawak pa ito
+    buttons[1][4].rawPressed = true;
+    buttons[1][4].staPressed = true;
+
+    WiFi.mode(WIFI_AP);
+    WiFi.softAP(AP_SSID, AP_PASS);      // IP: 192.168.4.1
+    server.on("/", []() { server.send(200, "text/html", buildPage()); });
+    server.on("/k", handleKey);
+    server.on("/event", handleEvent);
+    server.on("/status", []() { sendJson("{\"mode\":\"wifi\"}"); });
+    server.begin();
+    Serial.print("WI-FI MODE. AP IP: ");
+    Serial.println(WiFi.softAPIP());
+  } else {
+    Keyboard.begin();
+    Serial.println("BLUETOOTH MODE");
+    Serial.print("Bluetooth MAC: ");
+    Serial.println(NimBLEDevice::getAddress().toString().c_str());
+  }
 }
 
 void loop() {
-  server.handleClient();
+  if (wifiMode) server.handleClient();
   scanMatrix();
   const uint32_t now = millis();
-  const bool connected = Keyboard.isConnected();
+  const bool connected = wifiMode ? true : Keyboard.isConnected();
 
-  if (connected != wasConnected) {
-    wasConnected = connected;
-    Serial.println(connected ? "BLE connected" : "BLE disconnected");
-  }
-
-  if (now - lastStatusAt >= 2000) {
-    lastStatusAt = now;
-    Serial.printf("BLE status: %s\n", connected ? "connected" : "not connected");
+  if (!wifiMode) {
+    if (connected != wasConnected) {
+      wasConnected = connected;
+      Serial.println(connected ? "BLE connected" : "BLE disconnected");
+    }
+    if (now - lastStatusAt >= 2000) {
+      lastStatusAt = now;
+      Serial.printf("BLE status: %s\n", connected ? "connected" : "not connected");
+    }
   }
 
   for (uint8_t row = 0; row < ROW_COUNT; ++row) {
@@ -188,9 +232,11 @@ void loop() {
           now - button.changedAt >= DEBOUNCE_MS) {
         button.staPressed = button.rawPressed;
         if (button.staPressed) {
-          Serial.printf("Button detected: row %u, column %u; BLE %s\n",
-                        row + 1, col + 1, connected ? "connected" : "not connected");
-          if (connected) {
+          Serial.printf("Button detected: row %u, column %u; %s\n",
+                        row + 1, col + 1, wifiMode ? "WiFi" : (connected ? "BLE connected" : "BLE not connected"));
+          if (wifiMode) {
+            recordEvent(row * COL_COUNT + col);
+          } else if (connected) {
             sendButtonKey(row, col);
           }
         }
