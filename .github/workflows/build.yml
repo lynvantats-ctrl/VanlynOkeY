@@ -29,17 +29,18 @@ jobs:
 
       - name: Compile
         run: |
-          mkdir -p sketch/VanlynOkeY_Keypad
           echo "Mga .ino na nasa repo:"
           find . -name '*.ino' -not -path './sketch/*' | while read f; do echo "$f  ($(wc -l < "$f") lines)"; done
-          SRC="$(find . -name 'VanlynOkeY_Keypad.ino' -not -path './sketch/*' | head -n 1)"
+          SRC="$(find . -name 'VanlynOkeY1.ino' -not -path './sketch/*' | head -n 1)"
+          if [ -z "$SRC" ]; then SRC="$(find . -name 'VanlynOkeY_Keypad.ino' -not -path './sketch/*' | head -n 1)"; fi
           if [ -z "$SRC" ]; then SRC="$(find . -name '*.ino' -not -path './sketch/*' | head -n 1)"; fi
+          NAME="$(basename "$SRC" .ino)"
           echo "Gagamitin: $SRC ($(wc -l < "$SRC") lines)"
-          cp "$SRC" sketch/VanlynOkeY_Keypad/VanlynOkeY_Keypad.ino
-          arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=huge_app --output-dir build sketch/VanlynOkeY_Keypad
+          mkdir -p "sketch/$NAME"
+          cp "$SRC" "sketch/$NAME/$NAME.ino"
+          arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=huge_app --output-dir build "sketch/$NAME"
 
       - uses: actions/upload-artifact@v4
         with:
           name: VanlynOkeY-bin
           path: build/*.bin
-          
