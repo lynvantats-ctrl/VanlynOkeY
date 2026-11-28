@@ -20,18 +20,30 @@ jobs:
           arduino-cli core update-index
           arduino-cli core install esp32:esp32@3.0.7
 
+      - name: Locate sketch
+        run: |
+          INO=$(find . -name "*.ino" -not -path "./build_sketch/*" | head -n 1)
+          if [ -z "$INO" ]; then
+            echo "::error::Walang .ino file sa repo. I-upload ang songhub_5x5.ino."
+            ls -R
+            exit 1
+          fi
+          echo "Found: $INO"
+          mkdir -p build_sketch/songhub_5x5
+          cp "$INO" build_sketch/songhub_5x5/songhub_5x5.ino
+
       - name: Compile
         run: |
           arduino-cli compile \
             --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc \
             --export-binaries \
-            songhub_5x5
+            build_sketch/songhub_5x5
 
       - name: Collect binaries
         run: |
           mkdir -p out
-          cp songhub_5x5/build/esp32.esp32.esp32c3/*.merged.bin out/songhub_5x5-merged-flash.bin
-          cp songhub_5x5/build/esp32.esp32.esp32c3/songhub_5x5.ino.bin out/
+          cp build_sketch/songhub_5x5/build/esp32.esp32.esp32c3/*.merged.bin out/songhub_5x5-merged-flash.bin
+          cp build_sketch/songhub_5x5/build/esp32.esp32.esp32c3/songhub_5x5.ino.bin out/
 
       - uses: actions/upload-artifact@v4
         with:
