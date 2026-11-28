@@ -31,10 +31,9 @@ jobs:
         run: |
           mkdir -p sketch/VanlynOkeY
           cp "$(find . -name '*.ino' | head -n 1)" sketch/VanlynOkeY/VanlynOkeY.ino
-          arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc --output-dir build sketch/VanlynOkeY
+          arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=huge_app --output-dir build sketch/VanlynOkeY
 
       - uses: actions/upload-artifact@v4
         with:
           name: VanlynOkeY-bin
           path: build/*.bin
-          
