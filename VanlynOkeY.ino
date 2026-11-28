@@ -433,8 +433,7 @@ void loop() {
   }
 
   delay(5);
-}
-= wasConnected) {
+}if (connected != wasConnected) {
       wasConnected = connected;
       Serial.println(connected ? "BLE connected" : "BLE disconnected");
     }
