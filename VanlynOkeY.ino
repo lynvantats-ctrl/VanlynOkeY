@@ -1,5 +1,7 @@
+#include <Preferences.h>
 #include <WiFi.h>
 #include <WebServer.h>
+#include <WebSocketsClient.h>
 #include <BleKeyboard.h>
 #include <NimBLEDevice.h>
 
@@ -36,9 +38,13 @@ bool pressedNow[ROW_COUNT][COL_COUNT];
 bool wasConnected = false;
 uint32_t lastStatusAt = 0;
 
-// ---- Mode: pinindot ba ang Temp+ pagkabukas? ----
+// ---- Mode: Bluetooth o Wi-Fi. Pindutin ang Temp+ ng 3 segundo para lumipat ----
 // Temp+ = row 2 (GPIO1) x column 5 (GPIO9)
 bool wifiMode = false;                 // false = Bluetooth mode (default)
+constexpr uint32_t LONG_PRESS_MS = 3000;   // gaano katagal pipindutin ang Temp+
+uint32_t tempPressedAt = 0;
+bool tempLongDone = false;
+Preferences prefs;
 volatile uint32_t eventSeq = 0;        // bilang ng button events (WiFi mode)
 volatile int eventIdx = -1;            // huling button (0-24)
 
@@ -72,13 +78,13 @@ void sendButtonKey(uint8_t row, uint8_t col) {
     case 6:  sendKeyboardKey('4'); break;
     case 7:  sendKeyboardKey('5'); break;
     case 8:  sendKeyboardKey('6'); break;
-    case 9:  sendKeyboardKey(KEY_F3); break;                       // Temp+
+    case 9:  sendKeyboardKey('+'); break;                       // Temp+
 
     case 10: sendMediaKey(KEY_MEDIA_VOLUME_DOWN); break;        // Vol-
     case 11: sendKeyboardKey('7'); break;
     case 12: sendKeyboardKey('8'); break;
     case 13: sendKeyboardKey('9'); break;
-    case 14: sendKeyboardKey(KEY_F4); break;                       // Temp-
+    case 14: sendKeyboardKey('-'); break;                       // Temp-
 
     case 15: sendMediaKey(KEY_MEDIA_NEXT_TRACK); break;          // Next Song
     case 16: sendMediaKey(KEY_MEDIA_STOP); break;                // Stop/Cancel
@@ -114,9 +120,45 @@ void scanMatrix() {
   }
 }
 
+// ---- Direct connect sa SongHub (WebSocket client) ----
+// Ang SongHub ang server: ws://192.168.4.2:48083 (IP ng phone sa hotspot)
+const char* SONGHUB_HOST = "192.168.4.2";
+const uint16_t SONGHUB_PORT = 48083;
+WebSocketsClient ws;
+
+// Dito ilalagay ang eksaktong mensahe ng SongHub para sa bawat button (0-24).
+// Kapag nullptr, ang default na ipapadala ay {"key":"<pangalan ng button>"}
+const char* CUSTOM_MSG[25] = { nullptr };
+
+String buildMessage(int i) {
+  if (CUSTOM_MSG[i]) return String(CUSTOM_MSG[i]);
+  return String("{\"key\":\"") + LABELS[i] + "\"}";
+}
+
+void wsEvent(WStype_t type, uint8_t* payload, size_t length) {
+  switch (type) {
+    case WStype_CONNECTED:
+      Serial.println("SongHub: CONNECTED");
+      break;
+    case WStype_DISCONNECTED:
+      Serial.println("SongHub: disconnected");
+      break;
+    case WStype_TEXT:
+      Serial.printf("SongHub says: %s\n", (char*)payload);   // para makita ang format
+      break;
+    default:
+      break;
+  }
+}
+
 void recordEvent(int i) {
   eventIdx = i;
   eventSeq++;
+  if (ws.isConnected()) {
+    String m = buildMessage(i);
+    ws.sendTXT(m);
+    Serial.printf("Sent to SongHub: %s\n", m.c_str());
+  }
 }
 
 String buildPage() {
@@ -152,13 +194,21 @@ void handleEvent() {
   sendJson(b);
 }
 
-bool tempPlusHeld() {
-  pinMode(colPins[4], OUTPUT);
-  digitalWrite(colPins[4], LOW);
-  delay(50);
-  bool held = digitalRead(rowPins[1]) == LOW;
-  pinMode(colPins[4], INPUT_PULLUP);
-  return held;
+void switchMode() {
+  prefs.begin("vanlyn", false);
+  prefs.putBool("wifi", !wifiMode);      // tandaan ang bagong mode
+  prefs.end();
+  Serial.println(wifiMode ? "Lilipat sa BLUETOOTH mode..." : "Lilipat sa WI-FI mode...");
+  delay(300);
+  ESP.restart();
+}
+
+void dispatchButton(uint8_t row, uint8_t col) {
+  if (wifiMode) {
+    recordEvent(row * COL_COUNT + col);
+  } else if (Keyboard.isConnected()) {
+    sendButtonKey(row, col);
+  }
 }
 
 void setup() {
@@ -173,17 +223,21 @@ void setup() {
     pinMode(colPins[col], INPUT_PULLUP);
   }
 
-  // Hawak ang Temp+ pagkabukas (mga 0.3 segundo) -> Wi-Fi Mode
-  if (tempPlusHeld()) {
-    delay(300);
-    wifiMode = tempPlusHeld();
+  // Huling ginamit na mode (Bluetooth ang default)
+  prefs.begin("vanlyn", true);
+  wifiMode = prefs.getBool("wifi", false);
+  prefs.end();
+
+  // Kung may hawak pang button pagkabukas (hal. Temp+ pagkatapos lumipat), wag itong bilangin
+  scanMatrix();
+  for (uint8_t r = 0; r < ROW_COUNT; ++r) {
+    for (uint8_t c = 0; c < COL_COUNT; ++c) {
+      buttons[r][c].rawPressed = pressedNow[r][c];
+      buttons[r][c].staPressed = pressedNow[r][c];
+    }
   }
 
   if (wifiMode) {
-    // Wag mag-trigger ng Temp+ event habang hawak pa ito
-    buttons[1][4].rawPressed = true;
-    buttons[1][4].staPressed = true;
-
     WiFi.mode(WIFI_AP);
     WiFi.softAP(AP_SSID, AP_PASS);      // IP: 192.168.4.1
     server.on("/", []() { server.send(200, "text/html", buildPage()); });
@@ -191,6 +245,9 @@ void setup() {
     server.on("/event", handleEvent);
     server.on("/status", []() { sendJson("{\"mode\":\"wifi\"}"); });
     server.begin();
+    ws.begin(SONGHUB_HOST, SONGHUB_PORT, "/");   // kusang kokonekta sa SongHub
+    ws.onEvent(wsEvent);
+    ws.setReconnectInterval(2000);
     Serial.print("WI-FI MODE. AP IP: ");
     Serial.println(WiFi.softAPIP());
   } else {
@@ -202,7 +259,10 @@ void setup() {
 }
 
 void loop() {
-  if (wifiMode) server.handleClient();
+  if (wifiMode) {
+    server.handleClient();
+    ws.loop();
+  }
   scanMatrix();
   const uint32_t now = millis();
   const bool connected = wifiMode ? true : Keyboard.isConnected();
@@ -222,6 +282,7 @@ void loop() {
     for (uint8_t col = 0; col < COL_COUNT; ++col) {
       ButtonState &button = buttons[row][col];
       const bool current = pressedNow[row][col];
+      const bool isTemp = (row == 1 && col == 4);   // Temp+
 
       if (current != button.rawPressed) {
         button.rawPressed = current;
@@ -234,14 +295,28 @@ void loop() {
         if (button.staPressed) {
           Serial.printf("Button detected: row %u, column %u; %s\n",
                         row + 1, col + 1, wifiMode ? "WiFi" : (connected ? "BLE connected" : "BLE not connected"));
-          if (wifiMode) {
-            recordEvent(row * COL_COUNT + col);
-          } else if (connected) {
-            sendButtonKey(row, col);
+          if (isTemp) {
+            tempPressedAt = now;        // hintayin kung maikli o mahaba ang pindot
+            tempLongDone = false;
+          } else {
+            dispatchButton(row, col);
           }
+        } else if (isTemp) {
+          // Maikling pindot lang ang Temp+ = normal na Temp+
+          if (!tempLongDone && tempPressedAt && now - tempPressedAt < LONG_PRESS_MS) {
+            dispatchButton(row, col);
+          }
+          tempPressedAt = 0;
         }
       }
     }
+  }
+
+  // Temp+ hawak ng 3 segundo -> lipat ng mode
+  if (buttons[1][4].staPressed && tempPressedAt && !tempLongDone &&
+      now - tempPressedAt >= LONG_PRESS_MS) {
+    tempLongDone = true;
+    switchMode();
   }
 
   delay(5);
