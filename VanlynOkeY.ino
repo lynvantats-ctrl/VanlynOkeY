@@ -34,7 +34,7 @@ const KeyDef MAP[25] = {
   {KEY_F1, 0}, {'1', 0}, {'2', 0}, {'3', 0}, {KEY_F2, 0},
   {0, &KEY_MEDIA_VOLUME_UP}, {'4', 0}, {'5', 0}, {'6', 0}, {KEY_F3, 0},
   {0, &KEY_MEDIA_VOLUME_DOWN}, {'7', 0}, {'8', 0}, {'9', 0}, {KEY_F4, 0},
-  {0, &KEY_MEDIA_NEXT_TRACK}, {0, &KEY_MEDIA_STOP}, {'0', 0}, {0, &KEY_MEDIA_PLAY_PAUSE}, {0, 0}, {0, &KEY_MEDIA_RESERVE),
+  {0, &KEY_MEDIA_NEXT_TRACK}, {0, &KEY_MEDIA_STOP}, {'0', 0}, {0, &KEY_MEDIA_PLAY_PAUSE}, {0, 0},
   {KEY_LEFT_ARROW, 0}, {KEY_UP_ARROW, 0}, {KEY_RETURN, 0}, {KEY_DOWN_ARROW, 0}, {KEY_RIGHT_ARROW, 0}
 };
 
