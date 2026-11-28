@@ -23,6 +23,7 @@ jobs:
       - name: Install libraries
         run: |
           arduino-cli lib install NimBLE-Arduino
+          arduino-cli lib install WebSockets
           mkdir -p $HOME/Arduino/libraries
           git clone https://github.com/wakwak-koba/ESP32-NimBLE-Keyboard $HOME/Arduino/libraries/ESP32-NimBLE-Keyboard
           sed -i '1i #include <functional>' $HOME/Arduino/libraries/ESP32-NimBLE-Keyboard/src/BleKeyboard.h
