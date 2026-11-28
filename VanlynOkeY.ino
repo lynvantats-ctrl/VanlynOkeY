@@ -1,25 +1,19 @@
-// VanlynOkeY - 5x5 matrix remote keyboard
-// Board: ESP32C3 Dev Module (ESP32-C3 Super Mini)
-// Libraries: "ESP32 BLE Keyboard" by wakwak-koba (NimBLE version)
-//            + NimBLE-Arduino (installed as dependency)
-
 #include <WiFi.h>
 #include <WebServer.h>
 #include <BleKeyboard.h>
+#if defined(USE_NIMBLE)
+#include <NimBLEDevice.h>
+#else
+#include <BLEDevice.h>
+#endif
 
-#define DEV_NAME  "VanlynOkeY"
-#define AP_SSID   "VanlynOkeY"
-#define AP_PASS   "12345678"
+BleKeyboard Keyboard("VanlynOkeY");
 
-BleKeyboard bleKeyboard(DEV_NAME, "Vanlyn", 100);
+// ---- WiFi hotspot ----
+const char* AP_SSID = "VanlynOkeY";
+const char* AP_PASS = "12345678";
 WebServer server(80);
 
-// Rows (driven)  = GPIO0..GPIO4
-// Cols (sensed)  = GPIO5..GPIO9
-const uint8_t ROWS[5] = {0, 1, 2, 3, 4};
-const uint8_t COLS[5] = {5, 6, 7, 8, 9};
-
-// Layout from diagram (row-major, index = row*5 + col)
 const char* LABELS[25] = {
   "BGV", "1", "2", "3", "Melody",
   "Vol+", "4", "5", "6", "Temp+",
@@ -28,59 +22,103 @@ const char* LABELS[25] = {
   "Left", "Up", "Ok/Select", "Down", "Right"
 };
 
-struct KeyDef { uint8_t key; const MediaKeyReport* media; };
+constexpr uint8_t ROW_COUNT = 5;
+constexpr uint8_t COL_COUNT = 5;
+constexpr uint32_t DEBOUNCE_MS = 30;
 
-const KeyDef MAP[25] = {
-  {KEY_F1, 0}, {'1', 0}, {'2', 0}, {'3', 0}, {KEY_F2, 0},
-  {0, &KEY_MEDIA_VOLUME_UP}, {'4', 0}, {'5', 0}, {'6', 0}, {KEY_F3, 0},
-  {0, &KEY_MEDIA_VOLUME_DOWN}, {'7', 0}, {'8', 0}, {'9', 0}, {KEY_F4, 0},
-  {0, &KEY_MEDIA_NEXT_TRACK}, {0, &KEY_MEDIA_STOP}, {'0', 0}, {0, &KEY_MEDIA_PLAY_PAUSE}, {0, 0},
-  {KEY_LEFT_ARROW, 0}, {KEY_UP_ARROW, 0}, {KEY_RETURN, 0}, {KEY_DOWN_ARROW, 0}, {KEY_RIGHT_ARROW, 0}
+const uint8_t rowPins[ROW_COUNT] = {0, 1, 2, 3, 4};
+const uint8_t colPins[COL_COUNT] = {5, 6, 7, 8, 9};
+
+struct ButtonState {
+  bool rawPressed = false;
+  bool staPressed = false;
+  uint32_t changedAt = 0;
 };
 
-bool state[25] = {false};
-uint8_t stable[25] = {0};
+ButtonState buttons[ROW_COUNT][COL_COUNT];
+bool pressedNow[ROW_COUNT][COL_COUNT];
+bool wasConnected = false;
+uint32_t lastStatusAt = 0;
 
-void sendKey(int i, bool down) {
-  if (!bleKeyboard.isConnected()) return;
-  const KeyDef& k = MAP[i];
-  if (i == 19) {                     // Reserve button: tina-type ang salitang "Reserve"
-    if (down) bleKeyboard.print("Reserve");
-    return;
+void sendKeyboardKey(uint8_t key) {
+  Keyboard.releaseAll();
+  delay(30);
+  Keyboard.press(key);
+  delay(50);
+  Keyboard.releaseAll();
+  delay(50);
+}
+
+void sendMediaKey(const uint8_t key[2]) {
+  Keyboard.releaseAll();
+  delay(30);
+  Keyboard.press(key);
+  delay(50);
+  Keyboard.releaseAll();
+  delay(50);
+}
+
+void sendButtonKey(uint8_t row, uint8_t col) {
+  switch (row * COL_COUNT + col) {
+    case 0:  sendKeyboardKey(KEY_TAB); break;                    // Move focus toward Settings
+    case 1:  sendKeyboardKey('1'); break;
+    case 2:  sendKeyboardKey('2'); break;
+    case 3:  sendKeyboardKey('3'); break;
+    case 4:  sendKeyboardKey(KEY_F2); break;                    // Melody
+
+    case 5:  sendMediaKey(KEY_MEDIA_VOLUME_UP); break;           // Vol+
+    case 6:  sendKeyboardKey('4'); break;
+    case 7:  sendKeyboardKey('5'); break;
+    case 8:  sendKeyboardKey('6'); break;
+    case 9:  sendKeyboardKey(KEY_F6); break;                    // Temp+ in SongHub
+
+    case 10: sendMediaKey(KEY_MEDIA_VOLUME_DOWN); break;        // Vol-
+    case 11: sendKeyboardKey('7'); break;
+    case 12: sendKeyboardKey('8'); break;
+    case 13: sendKeyboardKey('9'); break;
+    case 14: sendKeyboardKey(KEY_F5); break;                     // Temp- in SongHub
+
+    case 15: sendMediaKey(KEY_MEDIA_NEXT_TRACK); break;          // Next Song
+    case 16: sendMediaKey(KEY_MEDIA_STOP); break;                // Stop/Cancel
+    case 17: sendKeyboardKey('0'); break;
+    case 18: sendMediaKey(KEY_MEDIA_PLAY_PAUSE); break;          // Play/Pause
+    case 19: sendKeyboardKey(KEY_RETURN); break;                 // Reserve / add selected music
+
+    case 20: sendKeyboardKey(KEY_LEFT_ARROW); break;             // Left / settings navigation
+    case 21: sendKeyboardKey(KEY_UP_ARROW); break;               // Up / settings navigation
+    case 22: sendKeyboardKey(KEY_RETURN); break;                 // Select / OK
+    case 23: sendKeyboardKey(KEY_DOWN_ARROW); break;             // Down / settings navigation
+    case 24: sendKeyboardKey(KEY_RIGHT_ARROW); break;            // Right / settings navigation
   }
-  if (k.media) { down ? bleKeyboard.press(*k.media) : bleKeyboard.release(*k.media); }
-  else         { down ? bleKeyboard.press(k.key)    : bleKeyboard.release(k.key); }
 }
 
 void scanMatrix() {
-  for (int r = 0; r < 5; r++) {
-    pinMode(ROWS[r], OUTPUT);
-    digitalWrite(ROWS[r], LOW);
-    delayMicroseconds(30);
-    for (int c = 0; c < 5; c++) {
-      int i = r * 5 + c;
-      bool pressed = (digitalRead(COLS[c]) == LOW);
-      if (pressed != state[i]) {
-        if (++stable[i] >= 3) {          // simple debounce
-          state[i] = pressed;
-          stable[i] = 0;
-          sendKey(i, pressed);
-        }
-      } else stable[i] = 0;
+  for (uint8_t row = 0; row < ROW_COUNT; ++row) {
+    for (uint8_t col = 0; col < COL_COUNT; ++col) {
+      pressedNow[row][col] = false;
     }
-    pinMode(ROWS[r], INPUT);             // high-Z
+  }
+
+  for (uint8_t col = 0; col < COL_COUNT; ++col) {
+    digitalWrite(colPins[col], LOW);
+    pinMode(colPins[col], OUTPUT);
+    delayMicroseconds(30);
+
+    for (uint8_t row = 0; row < ROW_COUNT; ++row) {
+      pressedNow[row][col] = digitalRead(rowPins[row]) == LOW;
+    }
+
+    pinMode(colPins[col], INPUT_PULLUP);
   }
 }
 
-// ---------- Web remote ----------
-String page() {
+String buildPage() {
   String h = F("<!DOCTYPE html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
     "<title>VanlynOkeY</title><style>body{font-family:sans-serif;background:#111;color:#fff;text-align:center}"
     ".g{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:8px}"
     "button{padding:16px 2px;font-size:13px;border:0;border-radius:8px;background:#ff4500;color:#fff}"
-    "button:active{background:#0af}</style></head><body><h3>VanlynOkeY Remote</h3>");
-  h += "<p>BLE: ";
-  h += bleKeyboard.isConnected() ? "Connected" : "Not connected";
+    "button:active{background:#0af}</style></head><body><h3>VanlynOkeY Remote</h3><p>BLE: ");
+  h += Keyboard.isConnected() ? "Connected" : "Not connected";
   h += "</p><div class=g>";
   for (int i = 0; i < 25; i++) {
     h += "<button onclick=\"fetch('/k?i=" + String(i) + "')\">" + LABELS[i] + "</button>";
@@ -92,27 +130,77 @@ String page() {
 void handleKey() {
   if (server.hasArg("i")) {
     int i = server.arg("i").toInt();
-    if (i >= 0 && i < 25) { sendKey(i, true); delay(40); sendKey(i, false); }
+    if (i >= 0 && i < 25 && Keyboard.isConnected()) {
+      sendButtonKey(i / COL_COUNT, i % COL_COUNT);
+    }
   }
   server.send(200, "text/plain", "ok");
 }
 
 void setup() {
-  for (int c = 0; c < 5; c++) pinMode(COLS[c], INPUT_PULLUP);
-  for (int r = 0; r < 5; r++) pinMode(ROWS[r], INPUT);
+  Serial.begin(115200);
 
-  bleKeyboard.begin();
+  for (uint8_t row = 0; row < ROW_COUNT; ++row) {
+    pinMode(rowPins[row], INPUT_PULLUP);
+  }
+
+  // Keep inactive matrix columns pulled high to avoid floating input paths.
+  for (uint8_t col = 0; col < COL_COUNT; ++col) {
+    pinMode(colPins[col], INPUT_PULLUP);
+  }
+
+  Keyboard.begin();
 
   WiFi.mode(WIFI_AP);
-  WiFi.softAP(AP_SSID, AP_PASS);   // IP: 192.168.4.1
-
-  server.on("/", []() { server.send(200, "text/html", page()); });
+  WiFi.softAP(AP_SSID, AP_PASS);        // IP: 192.168.4.1
+  server.on("/", []() { server.send(200, "text/html", buildPage()); });
   server.on("/k", handleKey);
   server.begin();
+  Serial.print("WiFi AP IP: ");
+  Serial.println(WiFi.softAPIP());
+  Serial.print("Bluetooth MAC: ");
+  Serial.println(BLEDevice::getAddress().toString().c_str());
 }
 
 void loop() {
   server.handleClient();
   scanMatrix();
+  const uint32_t now = millis();
+  const bool connected = Keyboard.isConnected();
+
+  if (connected != wasConnected) {
+    wasConnected = connected;
+    Serial.println(connected ? "BLE connected" : "BLE disconnected");
+  }
+
+  if (now - lastStatusAt >= 2000) {
+    lastStatusAt = now;
+    Serial.printf("BLE status: %s\n", connected ? "connected" : "not connected");
+  }
+
+  for (uint8_t row = 0; row < ROW_COUNT; ++row) {
+    for (uint8_t col = 0; col < COL_COUNT; ++col) {
+      ButtonState &button = buttons[row][col];
+      const bool current = pressedNow[row][col];
+
+      if (current != button.rawPressed) {
+        button.rawPressed = current;
+        button.changedAt = now;
+      }
+
+      if (button.staPressed != button.rawPressed &&
+          now - button.changedAt >= DEBOUNCE_MS) {
+        button.staPressed = button.rawPressed;
+        if (button.staPressed) {
+          Serial.printf("Button detected: row %u, column %u; BLE %s\n",
+                        row + 1, col + 1, connected ? "connected" : "not connected");
+          if (connected) {
+            sendButtonKey(row, col);
+          }
+        }
+      }
+    }
+  }
+
   delay(5);
 }
