@@ -1,9 +1,9 @@
-name: Build VanlynOkeY bin
+name: Build Songhub 5x5
 
 on:
-  workflow_dispatch:
   push:
-    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -13,35 +13,27 @@ jobs:
 
       - uses: arduino/setup-arduino-cli@v2
 
-      - name: Install ESP32 core
+      - name: Install ESP32 core 3.0.7
         run: |
           arduino-cli config init
           arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core update-index
-          arduino-cli core install esp32:esp32@2.0.17
-
-      - name: Install libraries
-        run: |
-          arduino-cli lib install NimBLE-Arduino
-          arduino-cli lib install WebSockets
-          mkdir -p $HOME/Arduino/libraries
-          git clone https://github.com/wakwak-koba/ESP32-NimBLE-Keyboard $HOME/Arduino/libraries/ESP32-NimBLE-Keyboard
-          sed -i '1i #include <functional>' $HOME/Arduino/libraries/ESP32-NimBLE-Keyboard/src/BleKeyboard.h
+          arduino-cli core install esp32:esp32@3.0.7
 
       - name: Compile
         run: |
-          mkdir -p sketch/VanlynOkeY
-          echo "Mga .ino na nasa repo:"
-          find . -name '*.ino' -not -path './sketch/*' | while read f; do echo "$f  ($(wc -l < "$f") lines)"; done
-          if [ -f VanlynOkeY/VanlynOkeY.ino ]; then
-            cp VanlynOkeY/VanlynOkeY.ino sketch/VanlynOkeY/VanlynOkeY.ino
-          else
-            cp "$(find . -name '*.ino' -not -path './sketch/*' | head -n 1)" sketch/VanlynOkeY/VanlynOkeY.ino
-          fi
-          echo "Gagamitin: $(wc -l < sketch/VanlynOkeY/VanlynOkeY.ino) lines"
-          arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=huge_app --output-dir build sketch/VanlynOkeY
+          arduino-cli compile \
+            --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc \
+            --export-binaries \
+            songhub_5x5
+
+      - name: Collect binaries
+        run: |
+          mkdir -p out
+          cp songhub_5x5/build/esp32.esp32.esp32c3/*.merged.bin out/songhub_5x5-merged-flash.bin
+          cp songhub_5x5/build/esp32.esp32.esp32c3/songhub_5x5.ino.bin out/
 
       - uses: actions/upload-artifact@v4
         with:
-          name: VanlynOkeY-bin
-          path: build/*.bin
+          name: songhub-5x5-firmware
+          path: out/
