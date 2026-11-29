@@ -1,818 +1,461 @@
-/*
- * ============================================================================
- * VanlynOkeY - BLE Remote Keyboard Firmware for ESP32-C3 Super Mini
- * ============================================================================
- * Bluetooth Device Name : VanlynOkeY
- * Target MCU            : ESP32-C3 Super Mini (4MB Flash, DIO)
- * Matrix Layout         : 5 Rows (GPIO0..GPIO4) x 5 Columns (GPIO5..GPIO9)
- *
- * Wiring Map (from schematic):
- *   Rows:    R0=GPIO0, R1=GPIO1, R2=GPIO2, R3=GPIO3, R4=GPIO4
- *   Columns: C0=GPIO5, C1=GPIO6, C2=GPIO7, C3=GPIO8, C4=GPIO9
- *
- *   R0 (GPIO0): Set        | 1           | 2         | 3          | Melody
- *   R1 (GPIO1): Vol +      | 4           | 5         | 6          | Temp +
- *   R2 (GPIO2): Vol -      | 7           | 8         | 9          | Temp -
- *   R3 (GPIO3): Next Song  | Stop/Cancel | 0         | Play/Pause | Reserve
- *   R4 (GPIO4): Left       | Up          | Ok/Select | Down       | Right
- *
- * Features:
- *   - Pure BLE HID Keyboard + Consumer Control (Media Keys) via NimBLE
- *   - 6-Key Rollover + Hardware-safe High-Z Row Scanning (no diodes needed)
- *   - GPIO8/GPIO9 strapping-pin safe (Columns are INPUT_PULLUP; LED on GPIO8 untouched)
- *   - Smooth Volume/Media Auto-Repeat when held
- *   - On-Demand Wi-Fi Web Configurator (192.168.4.1) for key remapping,
- *     live button tester, presets (SongHub / Kara-okay), Vol+/Vol- swap,
- *     and Bluetooth bond reset:
- *       * Hold [Set] while powering on (or pressing RST), OR
- *       * Hold [Set] + [Ok/Select] together for 3 seconds
- *     (During normal BLE mode, Wi-Fi stays completely OFF for max stability.)
- * ============================================================================
- */
-
-#include <Arduino.h>
-#include <string>
-#include <NimBLEDevice.h>
-#include <NimBLEHIDDevice.h>
 #include <Preferences.h>
 #include <WiFi.h>
 #include <WebServer.h>
+#include <WebSocketsClient.h>
+#include <WebSocketsServer.h>
+#include <BleKeyboard.h>
+#include <NimBLEDevice.h>
 
-// ============================================================================
-// Hardware Pin Definitions (ESP32-C3 Super Mini)
-// ============================================================================
-static constexpr uint8_t NUM_ROWS = 5;
-static constexpr uint8_t NUM_COLS = 5;
-static constexpr uint8_t NUM_KEYS = NUM_ROWS * NUM_COLS;
+BleKeyboard Keyboard("VanlynOkeY");
 
-static constexpr uint8_t ROW_PINS[NUM_ROWS] = { 0, 1, 2, 3, 4 };
-static constexpr uint8_t COL_PINS[NUM_COLS] = { 5, 6, 7, 8, 9 };
+// ---- WiFi hotspot ----
+const char* AP_SSID = "VanlynOkeY";
+const char* AP_PASS = "12345678";
+WebServer server(80);
 
-static constexpr uint8_t IDX_SET = 0;         // R0, C0 (GPIO0 + GPIO5)
-static constexpr uint8_t IDX_VOL_PLUS = 5;    // R1, C0 (GPIO1 + GPIO5)
-static constexpr uint8_t IDX_VOL_MINUS = 10;  // R2, C0 (GPIO2 + GPIO5)
-static constexpr uint8_t IDX_STOP = 16;       // R3, C1 (GPIO3 + GPIO6)
-static constexpr uint8_t IDX_OK = 22;         // R4, C2 (GPIO4 + GPIO7)
-
-static constexpr char DEFAULT_DEVICE_NAME[] = "VanlynOkeY";
-static constexpr char CONFIG_AP_SSID[]      = "VanlynOkeY-Config";
-
-// Debounce and repeat timings (milliseconds)
-static constexpr uint32_t DEBOUNCE_MS           = 25;
-static constexpr uint32_t MEDIA_REPEAT_DELAY_MS = 450;
-static constexpr uint32_t MEDIA_REPEAT_RATE_MS  = 140;
-static constexpr uint32_t CONFIG_COMBO_HOLD_MS  = 3000;
-
-// ============================================================================
-// Packed Action Encoding: [type:8][mod:8][code:16]
-//   type 0 = None
-//   type 1 = Standard HID Keyboard Usage (Page 0x07), optional modifier mask
-//   type 2 = Consumer Control Usage (Page 0x0C, 16-bit)
-// ============================================================================
-static constexpr uint8_t ACT_NONE  = 0;
-static constexpr uint8_t ACT_KEY   = 1;
-static constexpr uint8_t ACT_MEDIA = 2;
-
-static constexpr uint32_t makeKeyAction(uint8_t usage, uint8_t mod = 0) {
-  return (static_cast<uint32_t>(ACT_KEY) << 24) |
-         (static_cast<uint32_t>(mod) << 16) |
-         static_cast<uint32_t>(usage);
-}
-
-static constexpr uint32_t makeMediaAction(uint16_t usage) {
-  return (static_cast<uint32_t>(ACT_MEDIA) << 24) |
-         static_cast<uint32_t>(usage);
-}
-
-static inline uint8_t  actType(uint32_t a) { return static_cast<uint8_t>((a >> 24) & 0xFF); }
-static inline uint8_t  actMod(uint32_t a)  { return static_cast<uint8_t>((a >> 16) & 0xFF); }
-static inline uint16_t actCode(uint32_t a) { return static_cast<uint16_t>(a & 0xFFFF); }
-
-// Human-readable button labels matching the wiring schematic
-static const char* const KEY_LABELS[NUM_KEYS] = {
-  "Set",        "1",           "2",         "3",          "Melody",
-  "Vol +",      "4",           "5",         "6",          "Temp +",
-  "Vol -",      "7",           "8",         "9",          "Temp -",
-  "Next Song",  "Stop/Cancel", "0",         "Play/Pause", "Reserve",
-  "Left",       "Up",          "Ok/Select", "Down",       "Right"
+const char* LABELS[25] = {
+  "BGV", "1", "2", "3", "Melody",
+  "Vol+", "4", "5", "6", "Temp+",
+  "Vol-", "7", "8", "9", "Temp-",
+  "Next", "Stop/Cancel", "0", "Play/Pause", "Reserve",
+  "Left", "Up", "Ok/Select", "Down", "Right"
 };
 
-// Default Keymap (SongHub / Android TV / PC Videoke Ready)
-static const uint32_t DEFAULT_KEYMAP[NUM_KEYS] = {
-  // Row 0 (GPIO0): Set, 1, 2, 3, Melody
-  makeKeyAction(0x42),      // F9 (Settings)
-  makeKeyAction(0x1E),      // 1
-  makeKeyAction(0x1F),      // 2
-  makeKeyAction(0x20),      // 3
-  makeKeyAction(0x3B),      // F2 (Melody)
+constexpr uint8_t ROW_COUNT = 5;
+constexpr uint8_t COL_COUNT = 5;
+constexpr uint32_t DEBOUNCE_MS = 30;
 
-  // Row 1 (GPIO1): Vol +, 4, 5, 6, Temp +
-  makeMediaAction(0x00E9),  // Media Volume Up
-  makeKeyAction(0x21),      // 4
-  makeKeyAction(0x22),      // 5
-  makeKeyAction(0x23),      // 6
-  makeKeyAction(0x3D),      // F4 (Tempo +)
+const uint8_t rowPins[ROW_COUNT] = {0, 1, 2, 3, 4};
+const uint8_t colPins[COL_COUNT] = {5, 6, 7, 8, 9};
 
-  // Row 2 (GPIO2): Vol -, 7, 8, 9, Temp -
-  makeMediaAction(0x00EA),  // Media Volume Down
-  makeKeyAction(0x24),      // 7
-  makeKeyAction(0x25),      // 8
-  makeKeyAction(0x26),      // 9
-  makeKeyAction(0x3E),      // F5 (Tempo -)
-
-  // Row 3 (GPIO3): Next Song, Stop/Cancel, 0, Play/Pause, Reserve
-  makeMediaAction(0x00B5),  // Media Next Track
-  makeMediaAction(0x00B7),  // Media Stop
-  makeKeyAction(0x27),      // 0
-  makeMediaAction(0x00CD),  // Media Play/Pause
-  makeKeyAction(0x58),      // Numpad Enter (Reserve / Confirm)
-
-  // Row 4 (GPIO4): Left, Up, Ok/Select, Down, Right
-  makeKeyAction(0x50),      // Left Arrow
-  makeKeyAction(0x52),      // Up Arrow
-  makeKeyAction(0x28),      // Enter (Ok/Select)
-  makeKeyAction(0x51),      // Down Arrow
-  makeKeyAction(0x4F)       // Right Arrow
+struct ButtonState {
+  bool rawPressed = false;
+  bool staPressed = false;
+  uint32_t changedAt = 0;
 };
 
-// Kara-okay / Generic Videoke Preset
-static const uint32_t KARAOKAY_KEYMAP[NUM_KEYS] = {
-  makeKeyAction(0x42),      // F9 (Settings)
-  makeKeyAction(0x1E),      // 1
-  makeKeyAction(0x1F),      // 2
-  makeKeyAction(0x20),      // 3
-  makeKeyAction(0x3B),      // F2 (Melody)
+ButtonState buttons[ROW_COUNT][COL_COUNT];
+bool pressedNow[ROW_COUNT][COL_COUNT];
+bool wasConnected = false;
+uint32_t lastStatusAt = 0;
 
-  makeMediaAction(0x00E9),  // Media Volume Up
-  makeKeyAction(0x21),      // 4
-  makeKeyAction(0x22),      // 5
-  makeKeyAction(0x23),      // 6
-  makeKeyAction(0x30),      // ] (Tempo +)
-
-  makeMediaAction(0x00EA),  // Media Volume Down
-  makeKeyAction(0x24),      // 7
-  makeKeyAction(0x25),      // 8
-  makeKeyAction(0x26),      // 9
-  makeKeyAction(0x2F),      // [ (Tempo -)
-
-  makeMediaAction(0x00B5),  // Media Next Track
-  makeKeyAction(0x29),      // ESC (Stop/Cancel)
-  makeKeyAction(0x27),      // 0
-  makeMediaAction(0x00CD),  // Media Play/Pause
-  makeKeyAction(0x28),      // Enter (Reserve)
-
-  makeKeyAction(0x50),      // Left Arrow
-  makeKeyAction(0x52),      // Up Arrow
-  makeKeyAction(0x28),      // Enter (Ok/Select)
-  makeKeyAction(0x51),      // Down Arrow
-  makeKeyAction(0x4F)       // Right Arrow
-};
-
-// Catalog of selectable actions for the Web Configurator
-struct ActionOption {
-  uint32_t action;
-  const char* name;
-};
-
-static const ActionOption ACTION_CATALOG[] = {
-  { 0,                        "Disabled (None)" },
-  // Media / Consumer Control
-  { makeMediaAction(0x00E9),  "Media: Volume Up" },
-  { makeMediaAction(0x00EA),  "Media: Volume Down" },
-  { makeMediaAction(0x00E2),  "Media: Mute" },
-  { makeMediaAction(0x00CD),  "Media: Play / Pause" },
-  { makeMediaAction(0x00B5),  "Media: Next Track" },
-  { makeMediaAction(0x00B6),  "Media: Previous Track" },
-  { makeMediaAction(0x00B7),  "Media: Stop" },
-  { makeMediaAction(0x0223),  "Media: Home (Android TV)" },
-  { makeMediaAction(0x0224),  "Media: Back (Android TV)" },
-  { makeMediaAction(0x0221),  "Media: Search" },
-  // Navigation & Control
-  { makeKeyAction(0x28),      "Key: Enter (Ok/Select)" },
-  { makeKeyAction(0x58),      "Key: Numpad Enter (Reserve)" },
-  { makeKeyAction(0x29),      "Key: Escape (Cancel/Back)" },
-  { makeKeyAction(0x2A),      "Key: Backspace (Clear)" },
-  { makeKeyAction(0x2C),      "Key: Space" },
-  { makeKeyAction(0x2B),      "Key: Tab" },
-  { makeKeyAction(0x52),      "Key: Up Arrow" },
-  { makeKeyAction(0x51),      "Key: Down Arrow" },
-  { makeKeyAction(0x50),      "Key: Left Arrow" },
-  { makeKeyAction(0x4F),      "Key: Right Arrow" },
-  { makeKeyAction(0x4B),      "Key: Page Up" },
-  { makeKeyAction(0x4E),      "Key: Page Down" },
-  { makeKeyAction(0x4A),      "Key: Home" },
-  { makeKeyAction(0x4D),      "Key: End" },
-  { makeKeyAction(0x4C),      "Key: Delete" },
-  // Digits
-  { makeKeyAction(0x27),      "Number: 0" },
-  { makeKeyAction(0x1E),      "Number: 1" },
-  { makeKeyAction(0x1F),      "Number: 2" },
-  { makeKeyAction(0x20),      "Number: 3" },
-  { makeKeyAction(0x21),      "Number: 4" },
-  { makeKeyAction(0x22),      "Number: 5" },
-  { makeKeyAction(0x23),      "Number: 6" },
-  { makeKeyAction(0x24),      "Number: 7" },
-  { makeKeyAction(0x25),      "Number: 8" },
-  { makeKeyAction(0x26),      "Number: 9" },
-  // Function keys
-  { makeKeyAction(0x3A),      "Key: F1 (Song Search)" },
-  { makeKeyAction(0x3B),      "Key: F2 (Melody)" },
-  { makeKeyAction(0x3C),      "Key: F3 (Chorus/MPX)" },
-  { makeKeyAction(0x3D),      "Key: F4 (Tempo +)" },
-  { makeKeyAction(0x3E),      "Key: F5 (Tempo -)" },
-  { makeKeyAction(0x3F),      "Key: F6" },
-  { makeKeyAction(0x40),      "Key: F7" },
-  { makeKeyAction(0x41),      "Key: F8 (Play Selected)" },
-  { makeKeyAction(0x42),      "Key: F9 (Settings)" },
-  { makeKeyAction(0x43),      "Key: F10" },
-  { makeKeyAction(0x44),      "Key: F11 (Fullscreen)" },
-  { makeKeyAction(0x45),      "Key: F12 (Song List)" },
-  // Symbols & Common Shortcuts
-  { makeKeyAction(0x2E, 0x02),"Symbol: + (Plus)" },
-  { makeKeyAction(0x2D),      "Symbol: - (Minus)" },
-  { makeKeyAction(0x57),      "Numpad: +" },
-  { makeKeyAction(0x56),      "Numpad: -" },
-  { makeKeyAction(0x2F),      "Symbol: [" },
-  { makeKeyAction(0x30),      "Symbol: ]" },
-  { makeKeyAction(0x10),      "Letter: M" },
-  { makeKeyAction(0x15),      "Letter: R" },
-  { makeKeyAction(0x16),      "Letter: S" },
-  { makeKeyAction(0x11),      "Letter: N" },
-  { makeKeyAction(0x13),      "Letter: P" },
-  { makeKeyAction(0x05),      "Letter: B" },
-  { makeKeyAction(0x06),      "Letter: C" },
-  { makeKeyAction(0x0E),      "Letter: K" },
-  { makeKeyAction(0x17),      "Letter: T" },
-  { makeKeyAction(0x19),      "Letter: V" }
-};
-static constexpr size_t ACTION_CATALOG_COUNT = sizeof(ACTION_CATALOG) / sizeof(ACTION_CATALOG[0]);
-
-// ============================================================================
-// Standard USB/BLE HID Report Descriptor
-//   Report ID 1: Standard Boot-Compatible 6KRO Keyboard (8 bytes IN, 1 byte OUT)
-//   Report ID 2: Consumer Control Media Keys (2 bytes IN, 16-bit Usage ID)
-// ============================================================================
-static const uint8_t HID_REPORT_MAP[] = {
-  // --- Report ID 1: Keyboard ---
-  0x05, 0x01,        // Usage Page (Generic Desktop)
-  0x09, 0x06,        // Usage (Keyboard)
-  0xA1, 0x01,        // Collection (Application)
-  0x85, 0x01,        //   Report ID (1)
-  0x05, 0x07,        //   Usage Page (Keyboard/Keypad)
-  0x19, 0xE0,        //   Usage Minimum (Left Control)
-  0x29, 0xE7,        //   Usage Maximum (Right GUI)
-  0x15, 0x00,        //   Logical Minimum (0)
-  0x25, 0x01,        //   Logical Maximum (1)
-  0x75, 0x01,        //   Report Size (1)
-  0x95, 0x08,        //   Report Count (8)
-  0x81, 0x02,        //   Input (Data, Variable, Absolute) ; Modifier byte
-  0x95, 0x01,        //   Report Count (1)
-  0x75, 0x08,        //   Report Size (8)
-  0x81, 0x01,        //   Input (Constant) ; Reserved byte
-  0x95, 0x05,        //   Report Count (5)
-  0x75, 0x01,        //   Report Size (1)
-  0x05, 0x08,        //   Usage Page (LEDs)
-  0x19, 0x01,        //   Usage Minimum (Num Lock)
-  0x29, 0x05,        //   Usage Maximum (Kana)
-  0x91, 0x02,        //   Output (Data, Variable, Absolute) ; LED report
-  0x95, 0x01,        //   Report Count (1)
-  0x75, 0x03,        //   Report Size (3)
-  0x91, 0x01,        //   Output (Constant) ; LED padding
-  0x95, 0x06,        //   Report Count (6)
-  0x75, 0x08,        //   Report Size (8)
-  0x15, 0x00,        //   Logical Minimum (0)
-  0x26, 0xFF, 0x00,  //   Logical Maximum (255)
-  0x05, 0x07,        //   Usage Page (Keyboard/Keypad)
-  0x19, 0x00,        //   Usage Minimum (0)
-  0x2A, 0xFF, 0x00,  //   Usage Maximum (255)
-  0x81, 0x00,        //   Input (Data, Array, Absolute) ; 6-key rollover
-  0xC0,              // End Collection
-
-  // --- Report ID 2: Consumer Control (Media Keys) ---
-  0x05, 0x0C,        // Usage Page (Consumer)
-  0x09, 0x01,        // Usage (Consumer Control)
-  0xA1, 0x01,        // Collection (Application)
-  0x85, 0x02,        //   Report ID (2)
-  0x19, 0x00,        //   Usage Minimum (Unassigned)
-  0x2A, 0xFF, 0x03,  //   Usage Maximum (0x03FF)
-  0x15, 0x00,        //   Logical Minimum (0)
-  0x26, 0xFF, 0x03,  //   Logical Maximum (0x03FF)
-  0x75, 0x10,        //   Report Size (16)
-  0x95, 0x01,        //   Report Count (1)
-  0x81, 0x00,        //   Input (Data, Array, Absolute)
-  0xC0               // End Collection
-};
-
-// ============================================================================
-// Runtime State
-// ============================================================================
+// ---- Mode: Bluetooth o Wi-Fi. Pindutin ang Temp+ ng 3 segundo para lumipat ----
+// Temp+ = row 2 (GPIO1) x column 5 (GPIO9)
+bool wifiMode = false;                 // false = Bluetooth mode (default)
+constexpr uint32_t LONG_PRESS_MS = 3000;   // gaano katagal pipindutin ang Temp+
+uint32_t tempPressedAt = 0;
+bool tempLongDone = false;
+uint32_t comboAt = 0;          // Vol+ at Vol- sabay (alternatibong paglipat ng mode)
+bool comboArmed = false;
 Preferences prefs;
-String bleDeviceName = DEFAULT_DEVICE_NAME;
-uint32_t keymap[NUM_KEYS];
+volatile uint32_t eventSeq = 0;        // bilang ng button events (WiFi mode)
+volatile int eventIdx = -1;            // huling button (0-24)
 
-bool configMode = false;
-WebServer* webServer = nullptr;
+void sendKeyboardKey(uint8_t key) {
+  Keyboard.releaseAll();
+  delay(30);
+  Keyboard.press(key);
+  delay(50);
+  Keyboard.releaseAll();
+  delay(50);
+}
 
-// BLE HID objects
-NimBLEServer*         pServer        = nullptr;
-NimBLEHIDDevice*      pHid           = nullptr;
-NimBLECharacteristic* pInputKeyboard = nullptr;
-NimBLECharacteristic* pOutputKeyboard= nullptr;
-NimBLECharacteristic* pInputMedia    = nullptr;
-volatile bool         bleConnected   = false;
+void sendMediaKey(const uint8_t key[2]) {
+  Keyboard.releaseAll();
+  delay(30);
+  Keyboard.press(key);
+  delay(50);
+  Keyboard.releaseAll();
+  delay(50);
+}
 
-// Matrix debounce & press tracking
-bool     rawState[NUM_KEYS]       = { false };
-bool     stableState[NUM_KEYS]    = { false };
-uint32_t lastEdgeMs[NUM_KEYS]     = { 0 };
-uint32_t pressStartMs[NUM_KEYS]   = { 0 };
-uint32_t lastRepeatMs[NUM_KEYS]   = { 0 };
-int8_t   lastPressedIdx           = -1;
-uint32_t configComboStartMs       = 0;
+void sendButtonKey(uint8_t row, uint8_t col) {
+  switch (row * COL_COUNT + col) {
+    case 0:  sendKeyboardKey(KEY_TAB); break;                    // Move focus toward Settings
+    case 1:  sendKeyboardKey('1'); break;
+    case 2:  sendKeyboardKey('2'); break;
+    case 3:  sendKeyboardKey('3'); break;
+    case 4:  sendKeyboardKey(KEY_F2); break;                    // Melody
 
-// ============================================================================
-// Matrix Pin Init & Safe High-Z Scanning
-// ============================================================================
-void initMatrixPins() {
-  for (uint8_t r = 0; r < NUM_ROWS; r++) {
-    pinMode(ROW_PINS[r], INPUT);
-  }
-  for (uint8_t c = 0; c < NUM_COLS; c++) {
-    pinMode(COL_PINS[c], INPUT_PULLUP);
+    case 5:  sendMediaKey(KEY_MEDIA_VOLUME_UP); break;           // Vol+
+    case 6:  sendKeyboardKey('4'); break;
+    case 7:  sendKeyboardKey('5'); break;
+    case 8:  sendKeyboardKey('6'); break;
+    case 9:  sendKeyboardKey('+'); break;                       // Temp+
+
+    case 10: sendMediaKey(KEY_MEDIA_VOLUME_DOWN); break;        // Vol-
+    case 11: sendKeyboardKey('7'); break;
+    case 12: sendKeyboardKey('8'); break;
+    case 13: sendKeyboardKey('9'); break;
+    case 14: sendKeyboardKey('-'); break;                       // Temp-
+
+    case 15: sendMediaKey(KEY_MEDIA_NEXT_TRACK); break;          // Next Song
+    case 16: sendMediaKey(KEY_MEDIA_STOP); break;                // Stop/Cancel
+    case 17: sendKeyboardKey('0'); break;
+    case 18: sendMediaKey(KEY_MEDIA_PLAY_PAUSE); break;          // Play/Pause
+    case 19: sendKeyboardKey(KEY_RETURN); break;                 // Reserve / add selected music
+
+    case 20: sendKeyboardKey(KEY_LEFT_ARROW); break;             // Left / settings navigation
+    case 21: sendKeyboardKey(KEY_UP_ARROW); break;               // Up / settings navigation
+    case 22: sendKeyboardKey(KEY_RETURN); break;                 // Select / OK
+    case 23: sendKeyboardKey(KEY_DOWN_ARROW); break;             // Down / settings navigation
+    case 24: sendKeyboardKey(KEY_RIGHT_ARROW); break;            // Right / settings navigation
   }
 }
 
-void scanRawMatrix(bool out[NUM_KEYS]) {
-  for (uint8_t r = 0; r < NUM_ROWS; r++) {
-    pinMode(ROW_PINS[r], OUTPUT);
-    digitalWrite(ROW_PINS[r], LOW);
-    delayMicroseconds(25);
-
-    for (uint8_t c = 0; c < NUM_COLS; c++) {
-      out[r * NUM_COLS + c] = (digitalRead(COL_PINS[c]) == LOW);
-    }
-
-    pinMode(ROW_PINS[r], INPUT); // Return row to High-Z before next row
-  }
-}
-
-// ============================================================================
-// NVS Persistent Configuration
-// ============================================================================
-void loadConfig() {
-  prefs.begin("vanlynokey", true);
-  bleDeviceName = prefs.getString("devname", DEFAULT_DEVICE_NAME);
-  if (bleDeviceName.length() == 0 || bleDeviceName.length() > 24) {
-    bleDeviceName = DEFAULT_DEVICE_NAME;
-  }
-
-  size_t len = prefs.getBytesLength("keymap");
-  if (len == sizeof(keymap)) {
-    prefs.getBytes("keymap", keymap, sizeof(keymap));
-  } else {
-    memcpy(keymap, DEFAULT_KEYMAP, sizeof(keymap));
-  }
-  prefs.end();
-}
-
-void saveConfig() {
-  prefs.begin("vanlynokey", false);
-  prefs.putString("devname", bleDeviceName);
-  prefs.putBytes("keymap", keymap, sizeof(keymap));
-  prefs.end();
-}
-
-bool consumeBootConfigFlag() {
-  prefs.begin("vanlynokey", false);
-  bool flag = prefs.getBool("cfgmode", false);
-  if (flag) {
-    prefs.putBool("cfgmode", false);
-  }
-  prefs.end();
-  return flag;
-}
-
-void requestRebootToConfigMode() {
-  prefs.begin("vanlynokey", false);
-  prefs.putBool("cfgmode", true);
-  prefs.end();
-  delay(100);
-  ESP.restart();
-}
-
-bool consumeClearBondsFlag() {
-  prefs.begin("vanlynokey", false);
-  bool flag = prefs.getBool("clrbonds", false);
-  if (flag) {
-    prefs.putBool("clrbonds", false);
-  }
-  prefs.end();
-  return flag;
-}
-
-void setClearBondsFlag() {
-  prefs.begin("vanlynokey", false);
-  prefs.putBool("clrbonds", true);
-  prefs.end();
-}
-
-// ============================================================================
-// BLE HID Callbacks & Report Senders
-// ============================================================================
-class ServerCallbacks : public NimBLEServerCallbacks {
-  void onConnect(NimBLEServer* server, NimBLEConnInfo& connInfo) override {
-    bleConnected = true;
-    Serial.printf("[BLE] Connected: %s\n", connInfo.getAddress().toString().c_str());
-    // Request fast, responsive HID connection interval (7.5ms - 15ms)
-    server->updateConnParams(connInfo.getConnHandle(), 6, 12, 0, 400);
-  }
-
-  void onDisconnect(NimBLEServer* server, NimBLEConnInfo& connInfo, int reason) override {
-    bleConnected = false;
-    Serial.printf("[BLE] Disconnected (reason=%d), restarting advertising...\n", reason);
-    NimBLEDevice::startAdvertising();
-  }
-
-  void onAuthenticationComplete(NimBLEConnInfo& connInfo) {
-    if (connInfo.isEncrypted()) {
-      Serial.println("[BLE] Pairing / encryption complete!");
-    } else {
-      Serial.println("[BLE] Encryption failed.");
+void scanMatrix() {
+  for (uint8_t row = 0; row < ROW_COUNT; ++row) {
+    for (uint8_t col = 0; col < COL_COUNT; ++col) {
+      pressedNow[row][col] = false;
     }
   }
+
+  for (uint8_t col = 0; col < COL_COUNT; ++col) {
+    digitalWrite(colPins[col], LOW);
+    pinMode(colPins[col], OUTPUT);
+    delayMicroseconds(30);
+
+    for (uint8_t row = 0; row < ROW_COUNT; ++row) {
+      pressedNow[row][col] = digitalRead(rowPins[row]) == LOW;
+    }
+
+    pinMode(colPins[col], INPUT_PULLUP);
+  }
+}
+
+// ---- Direct connect sa SongHub (WebSocket client) ----
+// Ang SongHub ang server: ws://192.168.4.2:48083 (IP ng phone sa hotspot)
+String songhubHost = "192.168.4.2";   // iikot sa 192.168.4.2 - .5 kapag hindi makakonekta
+const uint16_t SONGHUB_PORT = 48083;
+WebSocketsClient ws;
+
+// Format na nakuha mula sa gumaganang firmware (Rines-Songhub-Remote):
+//   {"action":"<action>","payload":<payload>}
+// Mga action na nakita roon: digit, digit_clear, reserve, play_pause, next, tempo, key, melody, bgv
+// payload = null kapag walang laman.
+// HULA pa ang payload ng digit / tempo / key (makikita ang tamang bersyon sa /test page).
+struct SongMsg { const char* action; const char* payload; };   // payload = JSON literal
+
+const SongMsg SONG_MSG[25] = {
+  {"bgv","null"},          {"digit","\"1\""},       {"digit","\"2\""},        {"digit","\"3\""},      {"melody","null"},
+  {"key","\"volume_up\""}, {"digit","\"4\""},       {"digit","\"5\""},        {"digit","\"6\""},      {"tempo","\"up\""},
+  {"key","\"volume_down\""},{"digit","\"7\""},      {"digit","\"8\""},        {"digit","\"9\""},      {"tempo","\"down\""},
+  {"next","null"},         {"digit_clear","null"},  {"digit","\"0\""},        {"play_pause","null"},  {"reserve","null"},
+  {"key","\"left\""},      {"key","\"up\""},        {"key","\"enter\""},      {"key","\"down\""},     {"key","\"right\""}
 };
 
-void sendKeyboardReport() {
-  if (!bleConnected || !pInputKeyboard) return;
+String buildMessage(int i) {
+  return String("{\"action\":\"") + SONG_MSG[i].action + "\",\"payload\":" + SONG_MSG[i].payload + "}";
+}
 
-  uint8_t report[8] = { 0 };
-  uint8_t slot = 2;
+String logBuf;                       // makikita sa http://192.168.4.1/test
+void logLine(const String& t) {
+  Serial.println(t);
+  logBuf += t + "\n";
+  if (logBuf.length() > 3000) logBuf.remove(0, logBuf.length() - 2000);
+}
 
-  for (uint8_t i = 0; i < NUM_KEYS; i++) {
-    if (stableState[i] && actType(keymap[i]) == ACT_KEY) {
-      report[0] |= actMod(keymap[i]);
-      uint8_t code = static_cast<uint8_t>(actCode(keymap[i]));
-      if (code != 0 && slot < 8) {
-        report[slot++] = code;
+// ---- "Pekeng SongHub" para makita kung ano ang ipinapadala ng sariling remote app ng SongHub ----
+// Sa remote app, ilagay ang IP 192.168.4.1 at port 48083
+WebSocketsServer wsServer(48083);
+
+void wsServerEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length) {
+  switch (type) {
+    case WStype_CONNECTED:
+      logLine("REMOTE APP connected (#" + String(num) + ")");
+      break;
+    case WStype_DISCONNECTED:
+      logLine("REMOTE APP disconnected (#" + String(num) + ")");
+      break;
+    case WStype_TEXT:
+      logLine(String("REMOTE: ") + (char*)payload);
+      break;
+    case WStype_BIN: {
+      String h = "REMOTE bin: ";
+      for (size_t i = 0; i < length && i < 32; i++) { char b[4]; snprintf(b, sizeof(b), "%02X ", payload[i]); h += b; }
+      logLine(h);
+      break;
+    }
+    default: break;
+  }
+}
+
+void wsEvent(WStype_t type, uint8_t* payload, size_t length) {
+  switch (type) {
+    case WStype_CONNECTED:    logLine("CONNECTED sa SongHub"); break;
+    case WStype_DISCONNECTED: logLine("DISCONNECTED sa SongHub"); break;
+    case WStype_TEXT:         logLine(String("RX: ") + (char*)payload); break;
+    case WStype_BIN:          logLine("RX binary, bytes: " + String((unsigned)length)); break;
+    case WStype_ERROR:        logLine("WS ERROR"); break;
+    default: break;
+  }
+}
+
+QueueHandle_t evQueue = nullptr;
+
+void recordEvent(int i) {
+  eventIdx = i;
+  eventSeq++;
+  if (evQueue) xQueueSend(evQueue, &i, 0);   // ipapadala ng network task sa SongHub
+}
+
+// Network task: hiwalay sa button scanning para hindi mabara ang mga button
+// kapag naghihintay ang koneksyon sa SongHub.
+void netTask(void*) {
+  bool wsStarted = false;
+  uint32_t lastInfo = 0;
+  uint32_t startedAt = 0;
+  uint8_t hostIdx = 0;
+  for (;;) {
+    server.handleClient();
+    wsServer.loop();
+
+    const int stations = WiFi.softAPgetStationNum();
+    if (stations > 0) {
+      if (!wsStarted) {
+        startedAt = millis();
+        ws.begin(songhubHost.c_str(), SONGHUB_PORT, "/");
+        ws.onEvent(wsEvent);
+        ws.setReconnectInterval(2000);
+        wsStarted = true;
+        logLine("May phone na nakakonekta sa hotspot. Kumokonekta sa SongHub...");
+      }
+      ws.loop();
+      // Kung hindi pa nakakonekta pagkalipas ng 7 segundo, subukan ang susunod na IP
+      if (wsStarted && !ws.isConnected() && millis() - startedAt > 7000) {
+        hostIdx = (hostIdx + 1) % 4;
+        songhubHost = "192.168.4." + String(2 + hostIdx);
+        ws.disconnect();
+        ws.begin(songhubHost.c_str(), SONGHUB_PORT, "/");
+        startedAt = millis();
+        logLine("Sinusubukan ang SongHub sa " + songhubHost);
+      }
+    } else if (wsStarted) {
+      ws.disconnect();
+      wsStarted = false;
+      Serial.println("Walang phone sa hotspot.");
+    }
+
+    int idx;
+    while (xQueueReceive(evQueue, &idx, 0) == pdTRUE) {
+      if (wsStarted && ws.isConnected()) {
+        String m = buildMessage(idx);
+        ws.sendTXT(m);
+        logLine("TX: " + m);
+      } else {
+        logLine("Hindi pa nakakonekta sa SongHub - hindi naipadala.");
       }
     }
-  }
 
-  pInputKeyboard->setValue(report, sizeof(report));
-  pInputKeyboard->notify();
-}
-
-void sendMediaTap(uint16_t usage) {
-  if (!bleConnected || !pInputMedia || usage == 0) return;
-
-  uint8_t pressReport[2]   = { static_cast<uint8_t>(usage & 0xFF), static_cast<uint8_t>((usage >> 8) & 0xFF) };
-  uint8_t releaseReport[2] = { 0x00, 0x00 };
-
-  pInputMedia->setValue(pressReport, sizeof(pressReport));
-  pInputMedia->notify();
-  delay(30);
-  pInputMedia->setValue(releaseReport, sizeof(releaseReport));
-  pInputMedia->notify();
-}
-
-void startBleKeyboard(bool clearBonds) {
-  WiFi.mode(WIFI_OFF);
-
-  NimBLEDevice::init(bleDeviceName.c_str());
-  NimBLEDevice::setPower(9); // +9 dBm max TX power for strong living-room range
-  NimBLEDevice::setSecurityAuth(true, false, true); // Bonding=ON, MITM=OFF, SecureConnections=ON
-  NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
-
-  if (clearBonds) {
-    NimBLEDevice::deleteAllBonds();
-    Serial.println("[BLE] Cleared all saved Bluetooth pairings.");
-  }
-
-  pServer = NimBLEDevice::createServer();
-  pServer->setCallbacks(new ServerCallbacks());
-  pServer->advertiseOnDisconnect(true);
-
-  pHid = new NimBLEHIDDevice(pServer);
-  pInputKeyboard  = pHid->getInputReport(1);
-  pOutputKeyboard = pHid->getOutputReport(1);
-  pInputMedia     = pHid->getInputReport(2);
-
-  pHid->setManufacturer("VanlynOkeY");
-  pHid->setPnp(0x02, 0x02E5, 0xA111, 0x0100);
-  pHid->setHidInfo(0x00, 0x02);
-  pHid->setReportMap(const_cast<uint8_t*>(HID_REPORT_MAP), sizeof(HID_REPORT_MAP));
-  pHid->setBatteryLevel(100);
-
-  pServer->start();
-
-  NimBLEAdvertising* pAdv = NimBLEDevice::getAdvertising();
-  pAdv->setAppearance(0x03C1);   // HID Keyboard
-  pAdv->addServiceUUID(pHid->getHidService()->getUUID());
-  pAdv->setName(bleDeviceName.c_str());
-  pAdv->enableScanResponse(true);
-  pAdv->start();
-
-  Serial.printf("[BLE] Advertising HID keyboard as \"%s\"...\n", bleDeviceName.c_str());
-}
-
-// ============================================================================
-// Web Configurator Mode (Wi-Fi AP: VanlynOkeY-Config @ 192.168.4.1)
-// ============================================================================
-String htmlEscape(const String& s) {
-  String out;
-  out.reserve(s.length());
-  for (size_t i = 0; i < s.length(); i++) {
-    char c = s[i];
-    if (c == '&')      out += "&amp;";
-    else if (c == '<') out += "&lt;";
-    else if (c == '>') out += "&gt;";
-    else if (c == '"') out += "&quot;";
-    else               out += c;
-  }
-  return out;
-}
-
-void handleRoot() {
-  String html;
-  html.reserve(10500);
-  html += F("<!DOCTYPE html><html><head><meta charset='utf-8'>"
-            "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-            "<title>VanlynOkeY Config</title><style>"
-            "body{font-family:system-ui,sans-serif;background:#0f172a;color:#f1f5f9;margin:0;padding:16px;}"
-            ".wrap{max-width:760px;margin:0 auto;}"
-            "h1{margin:0 0 4px;font-size:22px;color:#38bdf8;}"
-            ".sub{color:#94a3b8;font-size:13px;margin-bottom:14px;}"
-            ".card{background:#1e293b;border-radius:12px;padding:14px;margin-bottom:14px;border:1px solid #334155;}"
-            "label{font-size:13px;color:#cbd5e1;display:block;margin-bottom:6px;}"
-            "input[type=text],select{width:100%;padding:8px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:13px;box-sizing:border-box;}"
-            ".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:8px;}"
-            ".kbox{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px;}"
-            ".kbox.active{border-color:#22c55e;box-shadow:0 0 0 2px #22c55e55;}"
-            ".ktitle{font-weight:700;font-size:13px;color:#38bdf8;margin-bottom:2px;}"
-            ".kpin{font-size:11px;color:#64748b;margin-bottom:6px;}"
-            ".btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}"
-            "button{cursor:pointer;border:0;border-radius:8px;padding:10px 14px;font-weight:600;font-size:13px;color:#fff;}"
-            ".b-save{background:#22c55e;}.b-blue{background:#0284c7;}.b-amber{background:#d97706;}.b-red{background:#dc2626;}"
-            "#live{font-size:14px;font-weight:600;color:#4ade80;}"
-            "</style></head><body><div class='wrap'>"
-            "<h1>VanlynOkeY Remote Config</h1>"
-            "<div class='sub'>ESP32-C3 Super Mini 5x5 BLE Karaoke Keyboard &bull; 192.168.4.1</div>"
-            "<div class='card'><div>Live Button Tester: <span id='live'>Press any button on the remote...</span></div></div>"
-            "<form method='POST' action='/save'>"
-            "<div class='card'><label>Bluetooth Device Name</label>"
-            "<input type='text' name='devname' maxlength='24' value='");
-  html += htmlEscape(bleDeviceName);
-  html += F("'></div><div class='card'><label>Quick Actions</label><div class='btns'>"
-            "<button class='b-blue' type='button' onclick=\"location='/preset?p=songhub'\">SongHub Default</button>"
-            "<button class='b-blue' type='button' onclick=\"location='/preset?p=karaokay'\">Kara-okay Preset</button>"
-            "<button class='b-amber' type='button' onclick=\"location='/swapvol'\">Swap Vol+ / Vol-</button>"
-            "<button class='b-red' type='button' onclick=\"if(confirm('Clear all Bluetooth pairings?'))location='/clearbonds'\">Forget BT Pairings</button>"
-            "</div></div>"
-            "<div class='card'><label>5x5 Key Matrix Mapping (Rows GPIO0-4, Cols GPIO5-9)</label><div class='grid'>");
-
-  for (uint8_t i = 0; i < NUM_KEYS; i++) {
-    uint8_t r = i / NUM_COLS;
-    uint8_t c = i % NUM_COLS;
-    html += "<div class='kbox' id='k" + String(i) + "'><div class='ktitle'>" + String(KEY_LABELS[i]) + "</div>";
-    html += "<div class='kpin'>GPIO" + String(ROW_PINS[r]) + " + GPIO" + String(COL_PINS[c]) + "</div>";
-    html += "<select name='k" + String(i) + "'>";
-    for (size_t j = 0; j < ACTION_CATALOG_COUNT; j++) {
-      html += "<option value='" + String(ACTION_CATALOG[j].action) + "'";
-      if (keymap[i] == ACTION_CATALOG[j].action) html += " selected";
-      html += ">" + String(ACTION_CATALOG[j].name) + "</option>";
+    if (millis() - lastInfo > 5000) {
+      lastInfo = millis();
+      Serial.printf("WiFi stations: %d, SongHub: %s\n", stations,
+                    (wsStarted && ws.isConnected()) ? "connected" : "not connected");
     }
-    html += "</select></div>";
+    vTaskDelay(pdMS_TO_TICKS(5));
   }
-
-  html += F("</div><div class='btns'>"
-            "<button class='b-save' type='submit'>Save &amp; Reboot to Bluetooth Mode</button>"
-            "<button class='b-amber' type='button' onclick=\"location='/reboot'\">Exit Without Saving</button>"
-            "</div></div></form>"
-            "<script>setInterval(async()=>{try{let r=await fetch('/live');let j=await r.json();"
-            "document.querySelectorAll('.kbox').forEach(e=>e.classList.remove('active'));"
-            "if(j.idx>=0){document.getElementById('live').textContent=j.label+' (GPIO'+j.r+' + GPIO'+j.c+')';"
-            "let el=document.getElementById('k'+j.idx);if(el)el.classList.add('active');}}catch(e){}},250);</script>"
-            "</div></body></html>");
-
-  webServer->send(200, "text/html", html);
 }
 
-void handleLive() {
-  if (lastPressedIdx >= 0 && lastPressedIdx < NUM_KEYS) {
-    uint8_t r = lastPressedIdx / NUM_COLS;
-    uint8_t c = lastPressedIdx % NUM_COLS;
-    String json = "{\"idx\":" + String(lastPressedIdx) +
-                  ",\"label\":\"" + String(KEY_LABELS[lastPressedIdx]) +
-                  "\",\"r\":" + String(ROW_PINS[r]) +
-                  ",\"c\":" + String(COL_PINS[c]) + "}";
-    webServer->send(200, "application/json", json);
+String buildPage() {
+  String h = F("<!DOCTYPE html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
+    "<title>VanlynOkeY</title><style>body{font-family:sans-serif;background:#111;color:#fff;text-align:center}"
+    ".g{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:8px}"
+    "button{padding:16px 2px;font-size:13px;border:0;border-radius:8px;background:#ff4500;color:#fff}"
+    "button:active{background:#0af}</style></head><body><h3>VanlynOkeY Remote</h3><p>Wi-Fi Mode - <a href=/test style=color:#0af>Test SongHub</a></p><div class=g>");
+  for (int i = 0; i < 25; i++) {
+    h += "<button onclick=\"fetch('/k?i=" + String(i) + "')\">" + LABELS[i] + "</button>";
+  }
+  h += "</div></body></html>";
+  return h;
+}
+
+void sendJson(const String& body) {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.send(200, "application/json", body);
+}
+
+const char TEST_PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html><html><head>
+<meta name=viewport content='width=device-width,initial-scale=1'><title>Test SongHub</title>
+<style>body{font-family:sans-serif;background:#111;color:#fff;padding:8px}
+button{padding:10px;margin:3px;border:0;border-radius:6px;background:#ff4500;color:#fff}
+input{width:95%;padding:8px}pre{background:#000;color:#0f0;padding:6px;min-height:150px;white-space:pre-wrap}</style></head><body>
+<h3>Test SongHub</h3>
+<p>Pindutin ang isa, tapos tingnan kung ano ang ginawa ng SongHub (hal. may lumabas na 1 sa number entry):</p>
+<div id=b></div>
+<input id=m placeholder='sariling mensahe'><button onclick="s(document.getElementById('m').value)">Send</button>
+<h4>Log</h4><pre id=l></pre>
+<script>
+const P=['{"action":"digit","payload":"1"}','{"action":"digit","payload":1}',
+'{"action":"reserve","payload":null}','{"action":"play_pause","payload":null}','{"action":"next","payload":null}',
+'{"action":"melody","payload":null}','{"action":"bgv","payload":null}','{"action":"digit_clear","payload":null}',
+'{"action":"tempo","payload":"up"}','{"action":"tempo","payload":"down"}','{"action":"tempo","payload":1}','{"action":"tempo","payload":-1}',
+'{"action":"key","payload":"up"}','{"action":"key","payload":"down"}','{"action":"key","payload":"enter"}'];
+function s(v){fetch('/send?m='+encodeURIComponent(v));}
+const b=document.getElementById('b');
+P.forEach(v=>{const x=document.createElement('button');x.textContent=v;x.onclick=()=>s(v);b.appendChild(x);});
+setInterval(()=>fetch('/log').then(r=>r.text()).then(t=>{const l=document.getElementById('l');l.textContent=t;}),1500);
+</script></body></html>)rawliteral";
+
+void handleSend() {
+  String m = server.arg("m");
+  if (ws.isConnected()) {
+    ws.sendTXT(m);
+    logLine("TX: " + m);
   } else {
-    webServer->send(200, "application/json", "{\"idx\":-1}");
+    logLine("Hindi nakakonekta sa SongHub");
   }
+  sendJson("{}");
 }
 
-void handleSave() {
-  if (webServer->hasArg("devname")) {
-    String n = webServer->arg("devname");
-    n.trim();
-    if (n.length() > 0 && n.length() <= 24) {
-      bleDeviceName = n;
-    }
+void handleKey() {
+  if (server.hasArg("i")) {
+    int i = server.arg("i").toInt();
+    if (i >= 0 && i < 25) recordEvent(i);
   }
-  for (uint8_t i = 0; i < NUM_KEYS; i++) {
-    String argName = "k" + String(i);
-    if (webServer->hasArg(argName)) {
-      keymap[i] = strtoul(webServer->arg(argName).c_str(), nullptr, 10);
-    }
-  }
-  saveConfig();
-  webServer->send(200, "text/html",
-                  "<html><body style='font-family:sans-serif;background:#0f172a;color:#4ade80;padding:24px;'>"
-                  "<h2>Saved! Rebooting into Bluetooth Keyboard mode...</h2>"
-                  "<p style='color:#cbd5e1;'>Connect to <b>" + htmlEscape(bleDeviceName) +
-                  "</b> in your TV/Phone/PC Bluetooth settings.</p></body></html>");
-  delay(600);
+  sendJson("{\"ok\":true}");
+}
+
+void handleEvent() {
+  String b = "{\"seq\":" + String(eventSeq) + ",\"idx\":" + String(eventIdx);
+  if (eventIdx >= 0 && eventIdx < 25) b += ",\"name\":\"" + String(LABELS[eventIdx]) + "\"";
+  b += "}";
+  sendJson(b);
+}
+
+void switchMode() {
+  prefs.begin("vanlyn", false);
+  prefs.putBool("wifi", !wifiMode);      // tandaan ang bagong mode
+  prefs.end();
+  Serial.println(wifiMode ? "Lilipat sa BLUETOOTH mode..." : "Lilipat sa WI-FI mode...");
+  delay(300);
   ESP.restart();
 }
 
-void handlePreset() {
-  String p = webServer->arg("p");
-  if (p == "karaokay") {
-    memcpy(keymap, KARAOKAY_KEYMAP, sizeof(keymap));
-  } else {
-    memcpy(keymap, DEFAULT_KEYMAP, sizeof(keymap));
+void dispatchButton(uint8_t row, uint8_t col) {
+  if (wifiMode) {
+    recordEvent(row * COL_COUNT + col);
+  } else if (Keyboard.isConnected()) {
+    sendButtonKey(row, col);
   }
-  saveConfig();
-  webServer->sendHeader("Location", "/");
-  webServer->send(302, "text/plain", "");
 }
 
-void handleSwapVol() {
-  uint32_t tmp = keymap[IDX_VOL_MINUS];
-  keymap[IDX_VOL_MINUS] = keymap[IDX_VOL_PLUS];
-  keymap[IDX_VOL_PLUS] = tmp;
-  saveConfig();
-  webServer->sendHeader("Location", "/");
-  webServer->send(302, "text/plain", "");
-}
-
-void handleClearBonds() {
-  setClearBondsFlag();
-  webServer->send(200, "text/html",
-                  "<html><body style='font-family:sans-serif;background:#0f172a;color:#fbbf24;padding:24px;'>"
-                  "<h2>Bluetooth Pairings Cleared! Rebooting...</h2></body></html>");
-  delay(600);
-  ESP.restart();
-}
-
-void handleReboot() {
-  webServer->send(200, "text/html",
-                  "<html><body style='font-family:sans-serif;background:#0f172a;color:#38bdf8;padding:24px;'>"
-                  "<h2>Rebooting to Bluetooth Keyboard Mode...</h2></body></html>");
-  delay(500);
-  ESP.restart();
-}
-
-void startWebConfigMode() {
-  configMode = true;
-  WiFi.mode(WIFI_AP);
-  WiFi.softAP(CONFIG_AP_SSID); // Open AP, default IP 192.168.4.1
-  delay(100);
-
-  webServer = new WebServer(80);
-  webServer->on("/",           HTTP_GET,  handleRoot);
-  webServer->on("/live",       HTTP_GET,  handleLive);
-  webServer->on("/save",       HTTP_POST, handleSave);
-  webServer->on("/preset",     HTTP_GET,  handlePreset);
-  webServer->on("/swapvol",    HTTP_GET,  handleSwapVol);
-  webServer->on("/clearbonds", HTTP_GET,  handleClearBonds);
-  webServer->on("/reboot",     HTTP_GET,  handleReboot);
-  webServer->begin();
-
-  Serial.println("[CFG] Wi-Fi Config Mode active!");
-  Serial.printf("[CFG] Connect to Wi-Fi \"%s\" and open http://%s\n",
-                CONFIG_AP_SSID, WiFi.softAPIP().toString().c_str());
-}
-
-// ============================================================================
-// Setup & Main Loop
-// ============================================================================
 void setup() {
   Serial.begin(115200);
-  delay(150);
-  Serial.println("\n=== VanlynOkeY ESP32-C3 Super Mini ===");
 
-  initMatrixPins();
-  loadConfig();
-
-  // Check if user held [Set] at boot, or rebooted into Config Mode
-  bool bootScan[NUM_KEYS] = { false };
-  scanRawMatrix(bootScan);
-
-  bool clearBonds = consumeClearBondsFlag();
-  if (bootScan[IDX_SET] && bootScan[IDX_STOP]) {
-    Serial.println("[BOOT] Set + Stop held -> Clearing Bluetooth bonds!");
-    clearBonds = true;
+  for (uint8_t row = 0; row < ROW_COUNT; ++row) {
+    pinMode(rowPins[row], INPUT_PULLUP);
   }
 
-  bool enterConfig = consumeBootConfigFlag();
-  if (!enterConfig && bootScan[IDX_SET] && !bootScan[IDX_STOP]) {
-    // Confirm [Set] is held for 1.5s at power-on to avoid accidental trigger
-    uint32_t t0 = millis();
-    bool stillHeld = true;
-    while (millis() - t0 < 1500) {
-      scanRawMatrix(bootScan);
-      if (!bootScan[IDX_SET]) {
-        stillHeld = false;
-        break;
-      }
-      delay(20);
-    }
-    if (stillHeld) {
-      enterConfig = true;
+  // Keep inactive matrix columns pulled high to avoid floating input paths.
+  for (uint8_t col = 0; col < COL_COUNT; ++col) {
+    pinMode(colPins[col], INPUT_PULLUP);
+  }
+
+  // Huling ginamit na mode (Bluetooth ang default)
+  prefs.begin("vanlyn", true);
+  wifiMode = prefs.getBool("wifi", false);
+  prefs.end();
+
+  // Kung may hawak pang button pagkabukas (hal. Temp+ pagkatapos lumipat), wag itong bilangin
+  scanMatrix();
+  for (uint8_t r = 0; r < ROW_COUNT; ++r) {
+    for (uint8_t c = 0; c < COL_COUNT; ++c) {
+      buttons[r][c].rawPressed = pressedNow[r][c];
+      buttons[r][c].staPressed = pressedNow[r][c];
     }
   }
 
-  if (enterConfig) {
-    startWebConfigMode();
+  if (wifiMode) {
+    WiFi.mode(WIFI_AP);
+    WiFi.softAP(AP_SSID, AP_PASS);      // IP: 192.168.4.1
+    server.on("/", []() { server.send(200, "text/html", buildPage()); });
+    server.on("/k", handleKey);
+    wsServer.begin();                       // port 48083 (para sa sniff ng remote app)
+    wsServer.onEvent(wsServerEvent);
+    server.on("/event", handleEvent);
+    server.on("/test", []() { server.send_P(200, "text/html", TEST_PAGE); });
+    server.on("/send", handleSend);
+    server.on("/log", []() { server.send(200, "text/plain", logBuf); });
+    server.on("/status", []() { sendJson("{\"mode\":\"wifi\"}"); });
+    server.begin();
+    evQueue = xQueueCreate(16, sizeof(int));
+    xTaskCreate(netTask, "net", 8192, nullptr, 1, nullptr);   // kusang kokonekta sa SongHub
+    Serial.print("WI-FI MODE. AP IP: ");
+    Serial.println(WiFi.softAPIP());
   } else {
-    startBleKeyboard(clearBonds);
+    Keyboard.begin();
+    Serial.println("BLUETOOTH MODE");
+    Serial.print("Bluetooth MAC: ");
+    Serial.println(NimBLEDevice::getAddress().toString().c_str());
   }
 }
 
 void loop() {
-  if (configMode && webServer) {
-    webServer->handleClient();
+  scanMatrix();
+  const uint32_t now = millis();
+  const bool connected = wifiMode ? true : Keyboard.isConnected();
+
+  if (!wifiMode) {
+    if (connected != wasConnected) {
+      wasConnected = connected;
+      Serial.println(connected ? "BLE connected" : "BLE disconnected");
+    }
+    if (now - lastStatusAt >= 2000) {
+      lastStatusAt = now;
+      Serial.printf("BLE status: %s\n", connected ? "connected" : "not connected");
+    }
   }
 
-  bool currentRaw[NUM_KEYS];
-  scanRawMatrix(currentRaw);
+  for (uint8_t row = 0; row < ROW_COUNT; ++row) {
+    for (uint8_t col = 0; col < COL_COUNT; ++col) {
+      ButtonState &button = buttons[row][col];
+      const bool current = pressedNow[row][col];
+      const bool isTemp = (row == 1 && col == 4);   // Temp+
 
-  uint32_t now = millis();
-  bool keyboardChanged = false;
+      if (current != button.rawPressed) {
+        button.rawPressed = current;
+        button.changedAt = now;
+      }
 
-  for (uint8_t i = 0; i < NUM_KEYS; i++) {
-    if (currentRaw[i] != rawState[i]) {
-      rawState[i] = currentRaw[i];
-      lastEdgeMs[i] = now;
-    }
-
-    if ((now - lastEdgeMs[i]) >= DEBOUNCE_MS && stableState[i] != rawState[i]) {
-      stableState[i] = rawState[i];
-
-      if (stableState[i]) {
-        // Button pressed
-        pressStartMs[i] = now;
-        lastRepeatMs[i] = now;
-        lastPressedIdx  = static_cast<int8_t>(i);
-        Serial.printf("[KEY] Press: %s (R%u C%u)\n",
-                      KEY_LABELS[i], i / NUM_COLS, i % NUM_COLS);
-
-        if (!configMode) {
-          uint8_t type = actType(keymap[i]);
-          if (type == ACT_KEY) {
-            keyboardChanged = true;
-          } else if (type == ACT_MEDIA) {
-            sendMediaTap(actCode(keymap[i]));
+      if (button.staPressed != button.rawPressed &&
+          now - button.changedAt >= DEBOUNCE_MS) {
+        button.staPressed = button.rawPressed;
+        if (button.staPressed) {
+          Serial.printf("Button detected: row %u, column %u; %s\n",
+                        row + 1, col + 1, wifiMode ? "WiFi" : (connected ? "BLE connected" : "BLE not connected"));
+          if (isTemp) {
+            tempPressedAt = now;        // hintayin kung maikli o mahaba ang pindot
+            tempLongDone = false;
+          } else {
+            dispatchButton(row, col);
           }
-        }
-      } else {
-        // Button released
-        if (!configMode && actType(keymap[i]) == ACT_KEY) {
-          keyboardChanged = true;
-        }
-      }
-    }
-
-    // Smooth auto-repeat for held Volume Up / Volume Down media keys
-    if (!configMode && stableState[i] && actType(keymap[i]) == ACT_MEDIA) {
-      uint16_t code = actCode(keymap[i]);
-      if (code == 0x00E9 || code == 0x00EA) {
-        if ((now - pressStartMs[i]) >= MEDIA_REPEAT_DELAY_MS &&
-            (now - lastRepeatMs[i]) >= MEDIA_REPEAT_RATE_MS) {
-          lastRepeatMs[i] = now;
-          sendMediaTap(code);
+        } else if (isTemp) {
+          // Maikling pindot lang ang Temp+ = normal na Temp+
+          if (!tempLongDone && tempPressedAt && now - tempPressedAt < LONG_PRESS_MS) {
+            dispatchButton(row, col);
+          }
+          tempPressedAt = 0;
         }
       }
     }
   }
 
-  if (keyboardChanged) {
-    sendKeyboardReport();
+  // Alternatibo: Vol+ at Vol- sabay na hawak ng 3 segundo -> lipat ng mode
+  // (para gumana kahit may problema ang Temp+)
+  const bool combo = buttons[1][0].staPressed && buttons[2][0].staPressed;
+  if (!combo) {
+    comboArmed = true;      // kailangan munang nabitawan bago mabilang
+    comboAt = 0;
+  } else if (comboArmed) {
+    if (!comboAt) comboAt = now;
+    else if (now - comboAt >= LONG_PRESS_MS) switchMode();
   }
 
-  // Runtime shortcut: hold [Set] + [Ok/Select] for 3 seconds to enter Config Mode
-  if (!configMode) {
-    if (stableState[IDX_SET] && stableState[IDX_OK]) {
-      if (configComboStartMs == 0) {
-        configComboStartMs = now;
-      } else if ((now - configComboStartMs) >= CONFIG_COMBO_HOLD_MS) {
-        Serial.println("[SYS] Set + Ok/Select held 3s -> Rebooting to Wi-Fi Config Mode...");
-        requestRebootToConfigMode();
-      }
-    } else {
-      configComboStartMs = 0;
-    }
+  // Temp+ hawak ng 3 segundo -> lipat ng mode
+  if (buttons[1][4].staPressed && tempPressedAt && !tempLongDone &&
+      now - tempPressedAt >= LONG_PRESS_MS) {
+    tempLongDone = true;
+    switchMode();
   }
 
   delay(5);
