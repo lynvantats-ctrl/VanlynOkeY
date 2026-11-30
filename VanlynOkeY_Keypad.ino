@@ -57,7 +57,9 @@ void sendKeyboardKey(uint8_t key) {
   Keyboard.press(key);
   delay(50);
   Keyboard.releaseAll();
-  delay(50);
+  delay(40);
+  Keyboard.releaseAll();   // ulit, para siguradong nabitawan ang key
+  delay(30);
 }
 
 void sendMediaKey(const uint8_t key[2]) {
@@ -66,7 +68,9 @@ void sendMediaKey(const uint8_t key[2]) {
   Keyboard.press(key);
   delay(50);
   Keyboard.releaseAll();
-  delay(50);
+  delay(40);
+  Keyboard.releaseAll();   // ulit, para siguradong nabitawan ang key
+  delay(30);
 }
 
 void sendButtonKey(uint8_t row, uint8_t col) {
@@ -136,15 +140,17 @@ WebSocketsClient ws;
 // HULA pa ang payload ng digit / tempo / key (makikita ang tamang bersyon sa /test page).
 struct SongMsg { const char* action; const char* payload; };   // payload = JSON literal
 
+// action = nullptr -> walang katumbas sa SongHub (hal. Vol, arrows). Gumagana ang mga iyon sa Bluetooth mode.
 const SongMsg SONG_MSG[25] = {
-  {"bgv","null"},          {"digit","\"1\""},       {"digit","\"2\""},        {"digit","\"3\""},      {"melody","null"},
-  {"key","\"volume_up\""}, {"digit","\"4\""},       {"digit","\"5\""},        {"digit","\"6\""},      {"tempo","\"up\""},
-  {"key","\"volume_down\""},{"digit","\"7\""},      {"digit","\"8\""},        {"digit","\"9\""},      {"tempo","\"down\""},
-  {"next","null"},         {"digit_clear","null"},  {"digit","\"0\""},        {"play_pause","null"},  {"reserve","null"},
-  {"key","\"left\""},      {"key","\"up\""},        {"key","\"enter\""},      {"key","\"down\""},     {"key","\"right\""}
+  {"bgv","null"},      {"digit","1"},        {"digit","2"},        {"digit","3"},        {"melody","null"},
+  {nullptr,""},        {"digit","4"},        {"digit","5"},        {"digit","6"},        {"tempo","1"},
+  {nullptr,""},        {"digit","7"},        {"digit","8"},        {"digit","9"},        {"tempo","-1"},
+  {"next","null"},     {"digit_clear","null"},{"digit","0"},       {"play_pause","null"},{"reserve","null"},
+  {nullptr,""},        {nullptr,""},         {nullptr,""},         {nullptr,""},         {nullptr,""}
 };
 
 String buildMessage(int i) {
+  if (!SONG_MSG[i].action) return "";
   return String("{\"action\":\"") + SONG_MSG[i].action + "\",\"payload\":" + SONG_MSG[i].payload + "}";
 }
 
@@ -240,8 +246,12 @@ void netTask(void*) {
     while (xQueueReceive(evQueue, &idx, 0) == pdTRUE) {
       if (wsStarted && ws.isConnected()) {
         String m = buildMessage(idx);
-        ws.sendTXT(m);
-        logLine("TX: " + m);
+        if (m.length() == 0) {
+          logLine(String("Walang action sa WiFi mode para sa: ") + LABELS[idx]);
+        } else {
+          ws.sendTXT(m);
+          logLine("TX: " + m);
+        }
       } else {
         logLine("Hindi pa nakakonekta sa SongHub - hindi naipadala.");
       }
@@ -287,16 +297,16 @@ input{width:95%;padding:8px}pre{background:#000;color:#0f0;padding:6px;min-heigh
 <input id=m placeholder='sariling mensahe'><button onclick="s(document.getElementById('m').value)">Send</button>
 <h4>Log</h4><pre id=l></pre>
 <script>
-const P=['{"action":"digit","payload":"1"}','{"action":"digit","payload":1}',
+const P=['{"action":"digit","payload":1}','{"action":"digit","payload":"1"}',
 '{"action":"reserve","payload":null}','{"action":"play_pause","payload":null}','{"action":"next","payload":null}',
 '{"action":"melody","payload":null}','{"action":"bgv","payload":null}','{"action":"digit_clear","payload":null}',
-'{"action":"tempo","payload":"up"}','{"action":"tempo","payload":"down"}','{"action":"tempo","payload":1}','{"action":"tempo","payload":-1}',
-'{"action":"key","payload":"up"}','{"action":"key","payload":"down"}','{"action":"key","payload":"enter"}'];
+'{"action":"tempo","payload":1}','{"action":"tempo","payload":-1}','{"action":"tempo","payload":"up"}','{"action":"tempo","payload":"down"}',
+'{"action":"key","payload":1}','{"action":"key","payload":-1}'];
 function s(v){fetch('/send?m='+encodeURIComponent(v));}
 function autoDigit(){
- const V=['{"action":"digit","payload":"1"}','{"action":"digit","payload":2}','{"action":"digit","payload":{"digit":3}}',
- '{"action":"digit","payload":{"value":4}}','{"action":"digit","payload":{"number":5}}','{"action":"number","payload":"6"}',
- '{"action":"digit","payload":{"key":"7"}}','{"action":"key","payload":"8"}'];
+ const V=['{"action":"digit","payload":1}','{"action":"digit","payload":"2"}','{"action":"digit","payload":{"digit":3}}',
+ '{"action":"digit","payload":{"value":4}}','{"action":"digit","payload":{"number":5}}','{"action":"number","payload":6}',
+ '{"action":"digit","payload":{"key":"7"}}','{"action":"digit","payload":8}'];
  const ad=document.getElementById('ad');
  ad.textContent='Binubuksan ang 1 test bawat 2 segundo... Tingnan ang SongHub (song entry). Anong numero ang lumabas?';
  V.forEach((m,i)=>setTimeout(()=>{s(m);ad.textContent='Naipadala #'+(i+1)+': '+m;},i*2000));
