@@ -281,6 +281,8 @@ button{padding:10px;margin:3px;border:0;border-radius:6px;background:#ff4500;col
 input{width:95%;padding:8px}pre{background:#000;color:#0f0;padding:6px;min-height:150px;white-space:pre-wrap}</style></head><body>
 <h3>Test SongHub</h3>
 <p>Pindutin ang isa, tapos tingnan kung ano ang ginawa ng SongHub (hal. may lumabas na 1 sa number entry):</p>
+<button onclick="autoDigit()" style="background:#0a7">AUTO TEST (digit)</button>
+<p id=ad style="font-size:12px"></p>
 <div id=b></div>
 <input id=m placeholder='sariling mensahe'><button onclick="s(document.getElementById('m').value)">Send</button>
 <h4>Log</h4><pre id=l></pre>
@@ -291,6 +293,15 @@ const P=['{"action":"digit","payload":"1"}','{"action":"digit","payload":1}',
 '{"action":"tempo","payload":"up"}','{"action":"tempo","payload":"down"}','{"action":"tempo","payload":1}','{"action":"tempo","payload":-1}',
 '{"action":"key","payload":"up"}','{"action":"key","payload":"down"}','{"action":"key","payload":"enter"}'];
 function s(v){fetch('/send?m='+encodeURIComponent(v));}
+function autoDigit(){
+ const V=['{"action":"digit","payload":"1"}','{"action":"digit","payload":2}','{"action":"digit","payload":{"digit":3}}',
+ '{"action":"digit","payload":{"value":4}}','{"action":"digit","payload":{"number":5}}','{"action":"number","payload":"6"}',
+ '{"action":"digit","payload":{"key":"7"}}','{"action":"key","payload":"8"}'];
+ const ad=document.getElementById('ad');
+ ad.textContent='Binubuksan ang 1 test bawat 2 segundo... Tingnan ang SongHub (song entry). Anong numero ang lumabas?';
+ V.forEach((m,i)=>setTimeout(()=>{s(m);ad.textContent='Naipadala #'+(i+1)+': '+m;},i*2000));
+ setTimeout(()=>{ad.textContent='Tapos. Ang numerong lumabas sa SongHub ang tamang format (hal. lumabas ang 2 = #2).';},V.length*2000);
+}
 const b=document.getElementById('b');
 P.forEach(v=>{const x=document.createElement('button');x.textContent=v;x.onclick=()=>s(v);b.appendChild(x);});
 setInterval(()=>fetch('/log').then(r=>r.text()).then(t=>{const l=document.getElementById('l');l.textContent=t;}),1500);
