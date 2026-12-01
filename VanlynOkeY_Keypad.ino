@@ -96,8 +96,23 @@ void scanMatrix() {
   }
 }
 
+void startAdvertisingNamed() {
+  NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
+  if (!adv) return;
+  adv->stop();
+  adv->setName("VanlynOkeY");          // siguraduhing nasa advertising ang pangalan
+  adv->enableScanResponse(true);
+  adv->start();
+}
+
 void setup() {
   Serial.begin(115200);
+  delay(100);
+
+  Keyboard.begin();                    // Bluetooth muna, bago ang lahat
+  delay(300);
+  startAdvertisingNamed();
+
   for (uint8_t row = 0; row < ROW_COUNT; ++row) pinMode(rowPins[row], INPUT_PULLUP);
   for (uint8_t col = 0; col < COL_COUNT; ++col) pinMode(colPins[col], INPUT_PULLUP);
 
@@ -110,10 +125,7 @@ void setup() {
     }
   }
 
-  Keyboard.begin();
-  delay(200);
   Serial.println("BLUETOOTH: VanlynOkeY");
-  Serial.println(NimBLEDevice::getAddress().toString().c_str());
 }
 
 void loop() {
@@ -132,6 +144,13 @@ void loop() {
   if (now - lastStatusAt >= 2000) {
     lastStatusAt = now;
     Serial.printf("BLE status: %s\n", connected ? "connected" : "not connected");
+    if (!connected) {
+      NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
+      if (adv && !adv->isAdvertising()) {
+        adv->start();                  // siguraduhing nakikita pa rin ang VanlynOkeY
+        Serial.println("Advertising ulit");
+      }
+    }
   }
 
   for (uint8_t row = 0; row < ROW_COUNT; ++row) {
