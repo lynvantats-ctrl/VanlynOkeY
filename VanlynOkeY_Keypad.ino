@@ -4,6 +4,9 @@
 #include <BleKeyboard.h>
 #include <NimBLEDevice.h>
 
+// TEST: 1 = Vol+ ay magta-type ng U at Vol- ng D (para malaman kung nababasa ang button). Gawing 0 kapag tapos.
+#define VOLUME_DIAG 1
+
 BleKeyboard Keyboard("VanlynOkeY");
 
 constexpr uint8_t ROW_COUNT = 5;
@@ -45,6 +48,18 @@ void sendMediaKey(const uint8_t key[2]) {
   delay(30);
 }
 
+void sendVolumeKey(const uint8_t key[2], char mark) {
+  Keyboard.releaseAll();
+  delay(30);
+  Keyboard.press(key);
+  delay(90);                    // mas matagal na pindot para sigurado
+  Keyboard.releaseAll();
+  delay(40);
+#if VOLUME_DIAG
+  sendKeyboardKey(mark);
+#endif
+}
+
 void sendButtonKey(uint8_t row, uint8_t col) {
   switch (row * COL_COUNT + col) {
     case 0:  sendKeyboardKey(KEY_F7); break;                     // BGV
@@ -53,13 +68,13 @@ void sendButtonKey(uint8_t row, uint8_t col) {
     case 3:  sendKeyboardKey('3'); break;
     case 4:  sendKeyboardKey(KEY_F2); break;                     // Melody
 
-    case 5:  sendMediaKey(KEY_MEDIA_VOLUME_UP); break;           // Vol+
+    case 5:  sendVolumeKey(KEY_MEDIA_VOLUME_UP, 'U'); break;           // Vol+
     case 6:  sendKeyboardKey('4'); break;
     case 7:  sendKeyboardKey('5'); break;
     case 8:  sendKeyboardKey('6'); break;
     case 9:  sendKeyboardKey(KEY_F6); break;                     // Temp Up
 
-    case 10: sendMediaKey(KEY_MEDIA_VOLUME_DOWN); break;         // Vol-
+    case 10: sendVolumeKey(KEY_MEDIA_VOLUME_DOWN, 'D'); break;         // Vol-
     case 11: sendKeyboardKey('7'); break;
     case 12: sendKeyboardKey('8'); break;
     case 13: sendKeyboardKey('9'); break;
