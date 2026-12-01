@@ -2,13 +2,11 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <WebSocketsClient.h>
-#include <WebSocketsServer.h>
 #include <BleKeyboard.h>
 #include <NimBLEDevice.h>
 
 BleKeyboard Keyboard("VanlynOkeY");
 
-// ---- WiFi hotspot ----
 const char* AP_SSID = "VanlynOkeY";
 const char* AP_PASS = "12345678";
 WebServer server(80);
@@ -39,13 +37,10 @@ bool pressedNow[ROW_COUNT][COL_COUNT];
 bool wasConnected = false;
 uint32_t lastStatusAt = 0;
 
-// ---- Mode: Bluetooth o Wi-Fi. Pindutin ang Ok/Select ng 3 segundo para lumipat (pareho ang paraan pabalik) ----
-// Temp+ = row 2 (GPIO1) x column 5 (GPIO9)
 bool wifiMode = false;                 // false = Bluetooth mode (default)
 constexpr uint32_t LONG_PRESS_MS = 3000;   // pindutin ang Ok/Select ng 3 segundo para lumipat ng mode
 uint32_t okPressedAt = 0;
 bool okLongDone = false;
-// Vol+ (row 2, col 1) at Vol- (row 3, col 1): tuloy-tuloy habang hawak (Bluetooth mode)
 constexpr uint32_t REPEAT_DELAY_MS = 400;
 constexpr uint32_t REPEAT_RATE_MS  = 120;
 uint32_t volNextAt[2] = {0, 0};
@@ -125,20 +120,12 @@ void scanMatrix() {
   }
 }
 
-// ---- Direct connect sa SongHub (WebSocket client) ----
-// Ang SongHub ang server: ws://192.168.4.2:48083 (IP ng phone sa hotspot)
 String songhubHost = "192.168.4.2";   // iikot sa 192.168.4.2 - .5 kapag hindi makakonekta
 const uint16_t SONGHUB_PORT = 48083;
 WebSocketsClient ws;
 
-// Format na nakuha mula sa gumaganang firmware (Rines Songhub Remote):
-//   {"action":"<action>","payload":<payload>}      (payload = raw JSON, walang quotes sa numero)
-// Mga action na nakita: digit, digit_clear, reserve, play_pause, play, stop, next, tempo, volume, melody, bgv
-// payload = null kapag walang laman.
-// HULA pa: payload ng tempo/volume (1 / -1) at ng digit (isang numero). Subukan sa /test page.
 struct SongMsg { const char* action; const char* payload; };   // payload = JSON literal
 
-// action = nullptr -> walang katumbas sa SongHub (arrows, OK). Gumagana ang mga iyon sa Bluetooth mode.
 const SongMsg SONG_MSG[25] = {
   {"bgv","null"},      {"digit","1"},        {"digit","2"},        {"digit","3"},        {"melody","null"},
   {"volume","1"},      {"digit","4"},        {"digit","5"},        {"digit","6"},        {"tempo","1"},
@@ -163,31 +150,6 @@ void logLine(const String& t) {
   if (logBuf.length() > 3000) logBuf.remove(0, logBuf.length() - 2000);
 }
 
-// ---- "Pekeng SongHub" para makita kung ano ang ipinapadala ng sariling remote app ng SongHub ----
-// Sa remote app, ilagay ang IP 192.168.4.1 at port 48083
-WebSocketsServer wsServer(48083);
-
-void wsServerEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length) {
-  switch (type) {
-    case WStype_CONNECTED:
-      logLine("REMOTE APP connected (#" + String(num) + ")");
-      break;
-    case WStype_DISCONNECTED:
-      logLine("REMOTE APP disconnected (#" + String(num) + ")");
-      break;
-    case WStype_TEXT:
-      logLine(String("REMOTE: ") + (char*)payload);
-      break;
-    case WStype_BIN: {
-      String h = "REMOTE bin: ";
-      for (size_t i = 0; i < length && i < 32; i++) { char b[4]; snprintf(b, sizeof(b), "%02X ", payload[i]); h += b; }
-      logLine(h);
-      break;
-    }
-    default: break;
-  }
-}
-
 void wsEvent(WStype_t type, uint8_t* payload, size_t length) {
   switch (type) {
     case WStype_CONNECTED:    logLine("CONNECTED sa SongHub"); break;
@@ -207,7 +169,6 @@ void recordEvent(int i) {
   if (evQueue) xQueueSend(evQueue, &i, 0);   // ipapadala ng network task sa SongHub
 }
 
-// IP ng phone (SongHub) na nakakonekta sa hotspot - kusang nakukuha (gaya ng reference firmware)
 char clientIpBuf[16] = "";
 void onWiFiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
   if (event == ARDUINO_EVENT_WIFI_AP_STAIPASSIGNED) {
@@ -218,8 +179,6 @@ void onWiFiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
   }
 }
 
-// Network task: hiwalay sa button scanning para hindi mabara ang mga button
-// kapag naghihintay ang koneksyon sa SongHub.
 void netTask(void*) {
   bool wsStarted = false;
   uint32_t lastInfo = 0;
@@ -229,7 +188,6 @@ void netTask(void*) {
   String usedClientIp = "";
   for (;;) {
     server.handleClient();
-    wsServer.loop();
 
     const int stations = WiFi.softAPgetStationNum();
     if (stations > 0) {
@@ -248,7 +206,6 @@ void netTask(void*) {
         logLine("May phone na nakakonekta sa hotspot. Kumokonekta sa SongHub...");
       }
       ws.loop();
-      // Kung hindi pa nakakonekta pagkalipas ng 7 segundo, subukan ang susunod na IP
       if (wsStarted && !ws.isConnected() && !clientIpBuf[0] && millis() - startedAt > 7000) {
         hostIdx = (hostIdx + 1) % 4;
         songhubHost = "192.168.4." + String(2 + hostIdx);
@@ -376,13 +333,6 @@ void handleKey() {
   sendJson("{\"ok\":true}");
 }
 
-void handleEvent() {
-  String b = "{\"seq\":" + String(eventSeq) + ",\"idx\":" + String(eventIdx);
-  if (eventIdx >= 0 && eventIdx < 25) b += ",\"name\":\"" + String(LABELS[eventIdx]) + "\"";
-  b += "}";
-  sendJson(b);
-}
-
 void switchMode() {
   prefs.begin("vanlyn", false);
   prefs.putBool("wifi", !wifiMode);      // tandaan ang bagong mode
@@ -407,17 +357,14 @@ void setup() {
     pinMode(rowPins[row], INPUT_PULLUP);
   }
 
-  // Keep inactive matrix columns pulled high to avoid floating input paths.
   for (uint8_t col = 0; col < COL_COUNT; ++col) {
     pinMode(colPins[col], INPUT_PULLUP);
   }
 
-  // Huling ginamit na mode (Bluetooth ang default)
   prefs.begin("vanlyn", true);
   wifiMode = prefs.getBool("wifi", false);
   prefs.end();
 
-  // Kung may hawak pang button pagkabukas (hal. Temp+ pagkatapos lumipat), wag itong bilangin
   scanMatrix();
   for (uint8_t r = 0; r < ROW_COUNT; ++r) {
     for (uint8_t c = 0; c < COL_COUNT; ++c) {
@@ -432,13 +379,9 @@ void setup() {
     WiFi.softAP(AP_SSID, AP_PASS);      // IP: 192.168.4.1
     server.on("/", []() { server.send(200, "text/html", buildPage()); });
     server.on("/k", handleKey);
-    wsServer.begin();                       // port 48083 (para sa sniff ng remote app)
-    wsServer.onEvent(wsServerEvent);
-    server.on("/event", handleEvent);
     server.on("/test", []() { server.send_P(200, "text/html", TEST_PAGE); });
     server.on("/send", handleSend);
     server.on("/log", []() { server.send(200, "text/plain", logBuf); });
-    server.on("/status", []() { sendJson("{\"mode\":\"wifi\"}"); });
     server.begin();
     evQueue = xQueueCreate(16, sizeof(int));
     xTaskCreate(netTask, "net", 8192, nullptr, 1, nullptr);   // kusang kokonekta sa SongHub
@@ -499,7 +442,6 @@ void loop() {
             }
           }
         } else if (isOk) {
-          // Maikling pindot lang ang Ok/Select = normal na Ok/Select
           if (!okLongDone && okPressedAt && now - okPressedAt < LONG_PRESS_MS) {
             dispatchButton(row, col);
           }
@@ -509,7 +451,21 @@ void loop() {
     }
   }
 
-  // Hawak ang Vol+ / Vol- -> tuloy-tuloy ang volume (Bluetooth mode lang)
   for (uint8_t v = 0; v < 2; ++v) {
     const uint8_t row = v + 1;                 // row 1 = Vol+, row 2 = Vol-
-    if (!wifiMode && 
+    if (!wifiMode && connected && buttons[row][0].staPressed && volNextAt[v] != 0 &&
+        (int32_t)(millis() - volNextAt[v]) >= 0) {
+      sendButtonKey(row, 0);
+      volNextAt[v] = millis() + REPEAT_RATE_MS;
+    }
+    if (!buttons[row][0].staPressed) volNextAt[v] = 0;
+  }
+
+  if (buttons[4][2].staPressed && okPressedAt && !okLongDone &&
+      now - okPressedAt >= LONG_PRESS_MS) {
+    okLongDone = true;
+    switchMode();
+  }
+
+  delay(5);
+}
