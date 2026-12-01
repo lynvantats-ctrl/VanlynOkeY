@@ -28,7 +28,6 @@ jobs:
       - name: Install libraries
         run: |
           arduino-cli lib install NimBLE-Arduino
-          arduino-cli lib install WebSockets
           mkdir -p $HOME/Arduino/libraries
           git clone https://github.com/wakwak-koba/ESP32-NimBLE-Keyboard $HOME/Arduino/libraries/ESP32-NimBLE-Keyboard
           sed -i '1i #include <functional>' $HOME/Arduino/libraries/ESP32-NimBLE-Keyboard/src/BleKeyboard.h
@@ -37,8 +36,8 @@ jobs:
         run: |
           echo "Mga .ino na nasa repo:"
           find . -name '*.ino' -not -path './sketch/*' | while read f; do echo "$f  ($(wc -l < "$f") lines)"; done
-          SRC="$(find . -name 'VanlynOkeY_WiFi.ino' -not -path './sketch/*' | head -n 1)"
-          if [ -z "$SRC" ]; then SRC="$(find . -name 'VanlynOkeY1.ino' -not -path './sketch/*' | head -n 1)"; fi
+          SRC="$(find . -name 'VanlynOkeY_BT.ino' -not -path './sketch/*' | head -n 1)"
+          if [ -z "$SRC" ]; then SRC="$(find . -name 'VanlynOkeY_WiFi.ino' -not -path './sketch/*' | head -n 1)"; fi
           if [ -z "$SRC" ]; then SRC="$(find . -name 'VanlynOkeY_Keypad.ino' -not -path './sketch/*' | head -n 1)"; fi
           if [ -z "$SRC" ]; then SRC="$(find . -name '*.ino' -not -path './sketch/*' | head -n 1)"; fi
           NAME="$(basename "$SRC" .ino)"
