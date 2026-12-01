@@ -88,15 +88,11 @@ void scanMatrix() {
   for (uint8_t col = 0; col < COL_COUNT; ++col) {
     digitalWrite(colPins[col], LOW);
     pinMode(colPins[col], OUTPUT);
-    delayMicroseconds(150);                    // hayaang mag-settle ang linya
+    delayMicroseconds(30);
     for (uint8_t row = 0; row < ROW_COUNT; ++row) {
-      const bool a = digitalRead(rowPins[row]) == LOW;
-      delayMicroseconds(5);
-      const bool b = digitalRead(rowPins[row]) == LOW;
-      pressedNow[row][col] = a && b;           // dalawang magkasunod na basa
+      pressedNow[row][col] = digitalRead(rowPins[row]) == LOW;
     }
     pinMode(colPins[col], INPUT_PULLUP);
-    delayMicroseconds(150);                    // hayaang bumalik sa HIGH bago ang susunod na column
   }
 }
 
@@ -157,17 +153,21 @@ void loop() {
     }
   }
 
-  uint8_t nPressed = 0;                        // ilang button ang sabay na pinipindot
-  for (uint8_t r = 0; r < ROW_COUNT; ++r)
-    for (uint8_t c = 0; c < COL_COUNT; ++c)
-      if (pressedNow[r][c]) nPressed++;
-
   for (uint8_t row = 0; row < ROW_COUNT; ++row) {
     for (uint8_t col = 0; col < COL_COUNT; ++col) {
       ButtonState &button = buttons[row][col];
       const bool isVol = (col == 0 && (row == 1 || row == 2));
-      // Vol+/Vol- ay mabibilang lang kung sila lang ang pinipindot (iwas "multo" mula sa ibang button)
-      const bool current = pressedNow[row][col] && (!isVol || nPressed == 1);
+      bool current = pressedNow[row][col];
+      if (isVol && current) {
+        // "Multo": kung 3 kanto ng isang parihaba ay pinipindot, ang pang-apat ay maaaring multo lang
+        for (uint8_t r2 = 0; r2 < ROW_COUNT; ++r2) {
+          for (uint8_t c2 = 0; c2 < COL_COUNT; ++c2) {
+            if (r2 != row && c2 != col && pressedNow[row][c2] && pressedNow[r2][col] && pressedNow[r2][c2]) {
+              current = false;
+            }
+          }
+        }
+      }
 
       if (current != button.rawPressed) {
         button.rawPressed = current;
@@ -175,13 +175,14 @@ void loop() {
       }
 
       if (button.staPressed != button.rawPressed &&
-          now - button.changedAt >= (isVol ? 60 : DEBOUNCE_MS)) {
+          now - button.changedAt >= DEBOUNCE_MS) {
         button.staPressed = button.rawPressed;
         if (button.staPressed) {
           Serial.printf("Button: row %u, column %u; BLE %s\n", row + 1, col + 1,
                         connected ? "connected" : "not connected");
           if (connected) sendButtonKey(row, col);
-          if (col == 0 && (row == 1 || row == 2)) {
+          if (isVol) {
+            Serial.println(row == 1 ? "VOL+ sent" : "VOL- sent");
             volNextAt[row - 1] = now + REPEAT_DELAY_MS;
           }
         }
