@@ -39,14 +39,16 @@ bool pressedNow[ROW_COUNT][COL_COUNT];
 bool wasConnected = false;
 uint32_t lastStatusAt = 0;
 
-// ---- Mode: Bluetooth o Wi-Fi. Pindutin ang Temp+ ng 3 segundo para lumipat ----
+// ---- Mode: Bluetooth o Wi-Fi. Pindutin ang Ok/Select ng 3 segundo para lumipat (pareho ang paraan pabalik) ----
 // Temp+ = row 2 (GPIO1) x column 5 (GPIO9)
 bool wifiMode = false;                 // false = Bluetooth mode (default)
-constexpr uint32_t LONG_PRESS_MS = 3000;   // gaano katagal pipindutin ang Temp+
-uint32_t tempPressedAt = 0;
-bool tempLongDone = false;
-uint32_t comboAt = 0;          // Vol+ at Vol- sabay (alternatibong paglipat ng mode)
-bool comboArmed = false;
+constexpr uint32_t LONG_PRESS_MS = 3000;   // pindutin ang Ok/Select ng 3 segundo para lumipat ng mode
+uint32_t okPressedAt = 0;
+bool okLongDone = false;
+// Vol+ (row 2, col 1) at Vol- (row 3, col 1): tuloy-tuloy habang hawak (Bluetooth mode)
+constexpr uint32_t REPEAT_DELAY_MS = 400;
+constexpr uint32_t REPEAT_RATE_MS  = 120;
+uint32_t volNextAt[2] = {0, 0};
 Preferences prefs;
 volatile uint32_t eventSeq = 0;        // bilang ng button events (WiFi mode)
 volatile int eventIdx = -1;            // huling button (0-24)
@@ -57,8 +59,6 @@ void sendKeyboardKey(uint8_t key) {
   Keyboard.press(key);
   delay(50);
   Keyboard.releaseAll();
-  delay(40);
-  Keyboard.releaseAll();   // ulit, para siguradong nabitawan ang key
   delay(30);
 }
 
@@ -68,30 +68,28 @@ void sendMediaKey(const uint8_t key[2]) {
   Keyboard.press(key);
   delay(50);
   Keyboard.releaseAll();
-  delay(40);
-  Keyboard.releaseAll();   // ulit, para siguradong nabitawan ang key
   delay(30);
 }
 
 void sendButtonKey(uint8_t row, uint8_t col) {
   switch (row * COL_COUNT + col) {
-    case 0:  sendKeyboardKey(KEY_TAB); break;                    // Move focus toward Settings
+    case 0:  sendKeyboardKey(KEY_F7); break;                    // BGV (F7)
     case 1:  sendKeyboardKey('1'); break;
     case 2:  sendKeyboardKey('2'); break;
     case 3:  sendKeyboardKey('3'); break;
-    case 4:  sendKeyboardKey(KEY_F2); break;                    // Melody
+    case 4:  sendKeyboardKey(KEY_F2); break;                    // Melody (F2)
 
     case 5:  sendMediaKey(KEY_MEDIA_VOLUME_UP); break;           // Vol+
     case 6:  sendKeyboardKey('4'); break;
     case 7:  sendKeyboardKey('5'); break;
     case 8:  sendKeyboardKey('6'); break;
-    case 9:  sendKeyboardKey('+'); break;                       // Temp+
+    case 9:  sendKeyboardKey(KEY_F6); break;                    // Temp Up (F6)
 
     case 10: sendMediaKey(KEY_MEDIA_VOLUME_DOWN); break;        // Vol-
     case 11: sendKeyboardKey('7'); break;
     case 12: sendKeyboardKey('8'); break;
     case 13: sendKeyboardKey('9'); break;
-    case 14: sendKeyboardKey('-'); break;                       // Temp-
+    case 14: sendKeyboardKey(KEY_F5); break;                    // Temp Down (F5)
 
     case 15: sendMediaKey(KEY_MEDIA_NEXT_TRACK); break;          // Next Song
     case 16: sendMediaKey(KEY_MEDIA_STOP); break;                // Stop/Cancel
@@ -463,6 +461,10 @@ void loop() {
     if (connected != wasConnected) {
       wasConnected = connected;
       Serial.println(connected ? "BLE connected" : "BLE disconnected");
+      if (connected) {
+        delay(300);
+        Keyboard.releaseAll();      // linisin ang anumang naiwang "pressed" na key
+      }
     }
     if (now - lastStatusAt >= 2000) {
       lastStatusAt = now;
@@ -474,7 +476,7 @@ void loop() {
     for (uint8_t col = 0; col < COL_COUNT; ++col) {
       ButtonState &button = buttons[row][col];
       const bool current = pressedNow[row][col];
-      const bool isTemp = (row == 1 && col == 4);   // Temp+
+      const bool isOk = (row == 4 && col == 2);     // Ok/Select = switch ng mode kapag 3 segundo
 
       if (current != button.rawPressed) {
         button.rawPressed = current;
@@ -487,40 +489,27 @@ void loop() {
         if (button.staPressed) {
           Serial.printf("Button detected: row %u, column %u; %s\n",
                         row + 1, col + 1, wifiMode ? "WiFi" : (connected ? "BLE connected" : "BLE not connected"));
-          if (isTemp) {
-            tempPressedAt = now;        // hintayin kung maikli o mahaba ang pindot
-            tempLongDone = false;
+          if (isOk) {
+            okPressedAt = now;          // hintayin kung maikli o mahaba ang pindot
+            okLongDone = false;
           } else {
             dispatchButton(row, col);
+            if (col == 0 && (row == 1 || row == 2)) {
+              volNextAt[row - 1] = now + REPEAT_DELAY_MS;   // simula ng volume repeat
+            }
           }
-        } else if (isTemp) {
-          // Maikling pindot lang ang Temp+ = normal na Temp+
-          if (!tempLongDone && tempPressedAt && now - tempPressedAt < LONG_PRESS_MS) {
+        } else if (isOk) {
+          // Maikling pindot lang ang Ok/Select = normal na Ok/Select
+          if (!okLongDone && okPressedAt && now - okPressedAt < LONG_PRESS_MS) {
             dispatchButton(row, col);
           }
-          tempPressedAt = 0;
+          okPressedAt = 0;
         }
       }
     }
   }
 
-  // Alternatibo: Vol+ at Vol- sabay na hawak ng 3 segundo -> lipat ng mode
-  // (para gumana kahit may problema ang Temp+)
-  const bool combo = buttons[1][0].staPressed && buttons[2][0].staPressed;
-  if (!combo) {
-    comboArmed = true;      // kailangan munang nabitawan bago mabilang
-    comboAt = 0;
-  } else if (comboArmed) {
-    if (!comboAt) comboAt = now;
-    else if (now - comboAt >= LONG_PRESS_MS) switchMode();
-  }
-
-  // Temp+ hawak ng 3 segundo -> lipat ng mode
-  if (buttons[1][4].staPressed && tempPressedAt && !tempLongDone &&
-      now - tempPressedAt >= LONG_PRESS_MS) {
-    tempLongDone = true;
-    switchMode();
-  }
-
-  delay(5);
-}
+  // Hawak ang Vol+ / Vol- -> tuloy-tuloy ang volume (Bluetooth mode lang)
+  for (uint8_t v = 0; v < 2; ++v) {
+    const uint8_t row = v + 1;                 // row 1 = Vol+, row 2 = Vol-
+    if (!wifiMode && 
