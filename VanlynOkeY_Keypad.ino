@@ -516,4 +516,11 @@ void loop() {
   }
 
   // Temp+ hawak ng 3 segundo -> lipat ng mode
-  if (buttons[1][4].staPressed && t
+  if (buttons[1][4].staPressed && tempPressedAt && !tempLongDone &&
+      now - tempPressedAt >= LONG_PRESS_MS) {
+    tempLongDone = true;
+    switchMode();
+  }
+
+  delay(5);
+}
