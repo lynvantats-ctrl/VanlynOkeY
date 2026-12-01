@@ -85,13 +85,13 @@ void sendButtonKey(uint8_t row, uint8_t col) {
     case 6:  sendKeyboardKey('4'); break;
     case 7:  sendKeyboardKey('5'); break;
     case 8:  sendKeyboardKey('6'); break;
-    case 9:  sendKeyboardKey(KEY_F3); break;                       // Temp+
+    case 9:  sendKeyboardKey('+'); break;                       // Temp+
 
     case 10: sendMediaKey(KEY_MEDIA_VOLUME_DOWN); break;        // Vol-
     case 11: sendKeyboardKey('7'); break;
     case 12: sendKeyboardKey('8'); break;
     case 13: sendKeyboardKey('9'); break;
-    case 14: sendKeyboardKey(KEY_F4); break;                       // Temp-
+    case 14: sendKeyboardKey('-'); break;                       // Temp-
 
     case 15: sendMediaKey(KEY_MEDIA_NEXT_TRACK); break;          // Next Song
     case 16: sendMediaKey(KEY_MEDIA_STOP); break;                // Stop/Cancel
@@ -133,25 +133,29 @@ String songhubHost = "192.168.4.2";   // iikot sa 192.168.4.2 - .5 kapag hindi m
 const uint16_t SONGHUB_PORT = 48083;
 WebSocketsClient ws;
 
-// Format na nakuha mula sa gumaganang firmware (Rines-Songhub-Remote):
-//   {"action":"<action>","payload":<payload>}
-// Mga action na nakita roon: digit, digit_clear, reserve, play_pause, next, tempo, key, melody, bgv
+// Format na nakuha mula sa gumaganang firmware (Rines Songhub Remote):
+//   {"action":"<action>","payload":<payload>}      (payload = raw JSON, walang quotes sa numero)
+// Mga action na nakita: digit, digit_clear, reserve, play_pause, play, stop, next, tempo, volume, melody, bgv
 // payload = null kapag walang laman.
-// HULA pa ang payload ng digit / tempo / key (makikita ang tamang bersyon sa /test page).
+// HULA pa: payload ng tempo/volume (1 / -1) at ng digit (isang numero). Subukan sa /test page.
 struct SongMsg { const char* action; const char* payload; };   // payload = JSON literal
 
-// action = nullptr -> walang katumbas sa SongHub (hal. Vol, arrows). Gumagana ang mga iyon sa Bluetooth mode.
+// action = nullptr -> walang katumbas sa SongHub (arrows, OK). Gumagana ang mga iyon sa Bluetooth mode.
 const SongMsg SONG_MSG[25] = {
   {"bgv","null"},      {"digit","1"},        {"digit","2"},        {"digit","3"},        {"melody","null"},
-  {nullptr,""},        {"digit","4"},        {"digit","5"},        {"digit","6"},        {"tempo","1"},
-  {nullptr,""},        {"digit","7"},        {"digit","8"},        {"digit","9"},        {"tempo","-1"},
-  {"next","null"},     {"digit_clear","null"},{"digit","0"},       {"play_pause","null"},{"reserve","null"},
+  {"volume","1"},      {"digit","4"},        {"digit","5"},        {"digit","6"},        {"tempo","1"},
+  {"volume","-1"},     {"digit","7"},        {"digit","8"},        {"digit","9"},        {"tempo","-1"},
+  {"next","null"},     {"stop","null"},      {"digit","0"},        {"play_pause","null"},{"reserve","null"},
   {nullptr,""},        {nullptr,""},         {nullptr,""},         {nullptr,""},         {nullptr,""}
 };
 
+String makeMsg(const char* action, const char* payload) {
+  return String("{\"action\":\"") + action + "\",\"payload\":" + payload + "}";
+}
+
 String buildMessage(int i) {
   if (!SONG_MSG[i].action) return "";
-  return String("{\"action\":\"") + SONG_MSG[i].action + "\",\"payload\":" + SONG_MSG[i].payload + "}";
+  return makeMsg(SONG_MSG[i].action, SONG_MSG[i].payload);
 }
 
 String logBuf;                       // makikita sa http://192.168.4.1/test
@@ -205,6 +209,17 @@ void recordEvent(int i) {
   if (evQueue) xQueueSend(evQueue, &i, 0);   // ipapadala ng network task sa SongHub
 }
 
+// IP ng phone (SongHub) na nakakonekta sa hotspot - kusang nakukuha (gaya ng reference firmware)
+char clientIpBuf[16] = "";
+void onWiFiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
+  if (event == ARDUINO_EVENT_WIFI_AP_STAIPASSIGNED) {
+    IPAddress ip(info.wifi_ap_staipassigned.ip.addr);
+    String t = ip.toString();
+    strncpy(clientIpBuf, t.c_str(), sizeof(clientIpBuf) - 1);
+    clientIpBuf[sizeof(clientIpBuf) - 1] = 0;
+  }
+}
+
 // Network task: hiwalay sa button scanning para hindi mabara ang mga button
 // kapag naghihintay ang koneksyon sa SongHub.
 void netTask(void*) {
@@ -212,12 +227,20 @@ void netTask(void*) {
   uint32_t lastInfo = 0;
   uint32_t startedAt = 0;
   uint8_t hostIdx = 0;
+  String songBuf = "";          // numerong tina-type (para sa Stop/Cancel)
+  String usedClientIp = "";
   for (;;) {
     server.handleClient();
     wsServer.loop();
 
     const int stations = WiFi.softAPgetStationNum();
     if (stations > 0) {
+      if (clientIpBuf[0] && usedClientIp != clientIpBuf) {      // may bagong IP ng phone
+        usedClientIp = clientIpBuf;
+        songhubHost = usedClientIp;
+        if (wsStarted) { ws.disconnect(); wsStarted = false; }
+        logLine("CLIENT IP: " + songhubHost);
+      }
       if (!wsStarted) {
         startedAt = millis();
         ws.begin(songhubHost.c_str(), SONGHUB_PORT, "/");
@@ -228,7 +251,7 @@ void netTask(void*) {
       }
       ws.loop();
       // Kung hindi pa nakakonekta pagkalipas ng 7 segundo, subukan ang susunod na IP
-      if (wsStarted && !ws.isConnected() && millis() - startedAt > 7000) {
+      if (wsStarted && !ws.isConnected() && !clientIpBuf[0] && millis() - startedAt > 7000) {
         hostIdx = (hostIdx + 1) % 4;
         songhubHost = "192.168.4." + String(2 + hostIdx);
         ws.disconnect();
@@ -244,16 +267,35 @@ void netTask(void*) {
 
     int idx;
     while (xQueueReceive(evQueue, &idx, 0) == pdTRUE) {
-      if (wsStarted && ws.isConnected()) {
-        String m = buildMessage(idx);
-        if (m.length() == 0) {
-          logLine(String("Walang action sa WiFi mode para sa: ") + LABELS[idx]);
+      if (!(wsStarted && ws.isConnected())) {
+        logLine("Hindi pa nakakonekta sa SongHub - hindi naipadala.");
+        continue;
+      }
+      String m;
+      const char* act = SONG_MSG[idx].action;
+      if (idx == 16) {                                   // Stop/Cancel
+        if (songBuf.length()) {                          // may tina-type -> burahin
+          m = makeMsg("digit_clear", "null");
+          songBuf = "";
+          logLine("SONG NUMBER CLEARED");
         } else {
-          ws.sendTXT(m);
-          logLine("TX: " + m);
+          m = makeMsg("stop", "null");                   // wala -> stop
         }
       } else {
-        logLine("Hindi pa nakakonekta sa SongHub - hindi naipadala.");
+        m = buildMessage(idx);
+        if (act && strcmp(act, "digit") == 0) {
+          songBuf += SONG_MSG[idx].payload;
+          if (songBuf.length() > 6) songBuf.remove(0, songBuf.length() - 6);
+          logLine("SONG NUMBER: " + songBuf);
+        } else if (idx == 19) {
+          songBuf = "";                                  // Reserve -> malinis na ulit
+        }
+      }
+      if (m.length() == 0) {
+        logLine(String("Walang action sa WiFi mode para sa: ") + LABELS[idx]);
+      } else {
+        ws.sendTXT(m);
+        logLine("TX: " + m);
       }
     }
 
@@ -301,7 +343,7 @@ const P=['{"action":"digit","payload":1}','{"action":"digit","payload":"1"}',
 '{"action":"reserve","payload":null}','{"action":"play_pause","payload":null}','{"action":"next","payload":null}',
 '{"action":"melody","payload":null}','{"action":"bgv","payload":null}','{"action":"digit_clear","payload":null}',
 '{"action":"tempo","payload":1}','{"action":"tempo","payload":-1}','{"action":"tempo","payload":"up"}','{"action":"tempo","payload":"down"}',
-'{"action":"key","payload":1}','{"action":"key","payload":-1}'];
+'{"action":"volume","payload":1}','{"action":"volume","payload":-1}','{"action":"volume","payload":"up"}','{"action":"stop","payload":null}'];
 function s(v){fetch('/send?m='+encodeURIComponent(v));}
 function autoDigit(){
  const V=['{"action":"digit","payload":1}','{"action":"digit","payload":"2"}','{"action":"digit","payload":{"digit":3}}',
@@ -387,6 +429,7 @@ void setup() {
   }
 
   if (wifiMode) {
+    WiFi.onEvent(onWiFiEvent, ARDUINO_EVENT_WIFI_AP_STAIPASSIGNED);
     WiFi.mode(WIFI_AP);
     WiFi.softAP(AP_SSID, AP_PASS);      // IP: 192.168.4.1
     server.on("/", []() { server.send(200, "text/html", buildPage()); });
@@ -473,11 +516,4 @@ void loop() {
   }
 
   // Temp+ hawak ng 3 segundo -> lipat ng mode
-  if (buttons[1][4].staPressed && tempPressedAt && !tempLongDone &&
-      now - tempPressedAt >= LONG_PRESS_MS) {
-    tempLongDone = true;
-    switchMode();
-  }
-
-  delay(5);
-}
+  if (buttons[1][4].staPressed && t
