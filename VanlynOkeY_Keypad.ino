@@ -1,220 +1,127 @@
-// VanlynOkeY - Bluetooth keyboard remote (5x5 matrix)
-// ESP32-C3 Super Mini | Bluetooth name: VanlynOkeY | Walang WiFi
+/*
+  VanlynOkeY Keypad - Bluetooth (BLE) Keyboard
+  Board : ESP32-C3 Super Mini
+  Library: ESP32-NimBLE-Keyboard (by wakwak-koba) + NimBLE-Arduino
+           (https://github.com/wakwak-koba/ESP32-NimBLE-Keyboard)
+
+  Arduino IDE settings:
+    Board: "ESP32C3 Dev Module"
+    USB CDC On Boot: Enabled
+
+  Matrix:
+    ROWS    = GPIO0, 1, 2, 3, 4  (output, nagiging LOW isa-isa)
+    COLUMNS = GPIO5, 6, 7, 8, 9  (INPUT_PULLUP, LOW = pressed)
+
+  Layout:
+            C5(GPIO5)  C6(GPIO6) C7(GPIO7) C8(GPIO8)    C9(GPIO9)
+  R0 GPIO0  Set        1         2         3            Melody
+  R1 GPIO1  Vol -      4         5         6            Temp +
+  R2 GPIO2  Vol +      7         8         9            Temp -
+  R3 GPIO3  Next Song  Stop/Canc 0         Play/Pause   Reserve
+  R4 GPIO4  Left       Up        Ok/Select Down         Right
+*/
 
 #include <BleKeyboard.h>
-#include <NimBLEDevice.h>
 
-// TEST: 1 = Vol+ ay magta-type ng U at Vol- ng D (para malaman kung nababasa ang button). Gawing 0 kapag tapos.
-#define VOLUME_DIAG 1
+#define DEVICE_NAME  "VanlynOkeY Keypad"
+#define DEVICE_MAKER "VanlynOkeY"
 
-BleKeyboard Keyboard("VanlynOkeY");
+BleKeyboard bleKeyboard(DEVICE_NAME, DEVICE_MAKER, 100);
 
-constexpr uint8_t ROW_COUNT = 5;
-constexpr uint8_t COL_COUNT = 5;
-constexpr uint32_t DEBOUNCE_MS = 30;
-constexpr uint32_t REPEAT_DELAY_MS = 400;   // Vol+/Vol-: hintay bago mag-repeat
-constexpr uint32_t REPEAT_RATE_MS  = 120;   // Vol+/Vol-: bilis ng repeat
+const uint8_t ROWS = 5;
+const uint8_t COLS = 5;
+const uint8_t rowPins[ROWS] = {0, 1, 2, 3, 4};
+const uint8_t colPins[COLS] = {5, 6, 7, 8, 9};
 
-const uint8_t rowPins[ROW_COUNT] = {0, 1, 2, 3, 4};
-const uint8_t colPins[COL_COUNT] = {5, 6, 7, 8, 9};
+const unsigned long DEBOUNCE_MS = 25;
 
-struct ButtonState {
-  bool rawPressed = false;
-  bool staPressed = false;
-  uint32_t changedAt = 0;
+// ---- Key definition ----
+struct KeyDef {
+  bool media;            // true = media/consumer key
+  uint8_t key;           // normal key (kung media = false)
+  const uint8_t *mkey;   // media key report (kung media = true)
 };
 
-ButtonState buttons[ROW_COUNT][COL_COUNT];
-bool pressedNow[ROW_COUNT][COL_COUNT];
-bool wasConnected = false;
-uint32_t lastStatusAt = 0;
-uint32_t volNextAt[2] = {0, 0};
+#define NK(k) {false, (uint8_t)(k), nullptr}
+#define MK(m) {true, 0, (m)}
 
-void sendKeyboardKey(uint8_t key) {
-  Keyboard.releaseAll();
-  delay(30);
-  Keyboard.press(key);
-  delay(50);
-  Keyboard.releaseAll();
-  delay(30);
+// Custom keys (walang standard HID) -> naka-map sa F-keys.
+// Pwede mong palitan sa app/receiver mo.
+#define KEY_SET      KEY_F1
+#define KEY_MELODY   KEY_F2
+#define KEY_TEMP_UP  KEY_F3
+#define KEY_TEMP_DN  KEY_F4
+#define KEY_RESERVE  KEY_F5
+
+const KeyDef keymap[ROWS][COLS] = {
+  { NK(KEY_SET),  NK('1'),      NK('2'),         NK('3'),                  NK(KEY_MELODY)  },
+  { MK(KEY_MEDIA_VOLUME_DOWN), NK('4'), NK('5'), NK('6'),                  NK(KEY_TEMP_UP) },
+  { MK(KEY_MEDIA_VOLUME_UP),   NK('7'), NK('8'), NK('9'),                  NK(KEY_TEMP_DN) },
+  { MK(KEY_MEDIA_NEXT_TRACK),  NK(KEY_ESC), NK('0'), MK(KEY_MEDIA_PLAY_PAUSE), NK(KEY_RESERVE) },
+  { NK(KEY_LEFT_ARROW), NK(KEY_UP_ARROW), NK(KEY_RETURN), NK(KEY_DOWN_ARROW), NK(KEY_RIGHT_ARROW) }
+};
+
+bool keyState[ROWS][COLS];            // stable state
+bool lastRaw[ROWS][COLS];             // last raw reading
+unsigned long lastChange[ROWS][COLS]; // debounce timer
+
+void setRowsIdle() {
+  for (uint8_t r = 0; r < ROWS; r++) pinMode(rowPins[r], INPUT); // high-Z
 }
 
-void sendMediaKey(const uint8_t key[2]) {
-  Keyboard.releaseAll();
-  delay(30);
-  Keyboard.press(key);
-  delay(50);
-  Keyboard.releaseAll();
-  delay(30);
+void handlePress(const KeyDef &k) {
+  if (!bleKeyboard.isConnected()) return;
+  if (k.media) bleKeyboard.write(k.mkey);   // press + release
+  else         bleKeyboard.press(k.key);
 }
 
-void sendVolumeKey(const uint8_t key[2], char mark) {
-  Keyboard.releaseAll();
-  delay(30);
-  Keyboard.press(key);
-  delay(90);                    // mas matagal na pindot para sigurado
-  Keyboard.releaseAll();
-  delay(40);
-#if VOLUME_DIAG
-  sendKeyboardKey(mark);
-#endif
-}
-
-void sendButtonKey(uint8_t row, uint8_t col) {
-  switch (row * COL_COUNT + col) {
-    case 0:  sendKeyboardKey(KEY_F7); break;                     // BGV
-    case 1:  sendKeyboardKey('1'); break;
-    case 2:  sendKeyboardKey('2'); break;
-    case 3:  sendKeyboardKey('3'); break;
-    case 4:  sendKeyboardKey(KEY_F2); break;                     // Melody
-
-    case 5:  sendVolumeKey(KEY_MEDIA_VOLUME_UP, 'U'); break;           // Vol+
-    case 6:  sendKeyboardKey('4'); break;
-    case 7:  sendKeyboardKey('5'); break;
-    case 8:  sendKeyboardKey('6'); break;
-    case 9:  sendKeyboardKey(KEY_F6); break;                     // Temp Up
-
-    case 10: sendVolumeKey(KEY_MEDIA_VOLUME_DOWN, 'D'); break;         // Vol-
-    case 11: sendKeyboardKey('7'); break;
-    case 12: sendKeyboardKey('8'); break;
-    case 13: sendKeyboardKey('9'); break;
-    case 14: sendKeyboardKey(KEY_F5); break;                     // Temp Down
-
-    case 15: sendMediaKey(KEY_MEDIA_NEXT_TRACK); break;          // Next Song
-    case 16: sendMediaKey(KEY_MEDIA_STOP); break;                // Stop/Cancel
-    case 17: sendKeyboardKey('0'); break;
-    case 18: sendMediaKey(KEY_MEDIA_PLAY_PAUSE); break;          // Play/Pause
-    case 19: sendKeyboardKey(KEY_RETURN); break;                 // Reserve
-
-    case 20: sendKeyboardKey(KEY_LEFT_ARROW); break;
-    case 21: sendKeyboardKey(KEY_UP_ARROW); break;
-    case 22: sendKeyboardKey(KEY_RETURN); break;                 // Ok/Select
-    case 23: sendKeyboardKey(KEY_DOWN_ARROW); break;
-    case 24: sendKeyboardKey(KEY_RIGHT_ARROW); break;
-  }
-}
-
-void scanMatrix() {
-  for (uint8_t row = 0; row < ROW_COUNT; ++row) {
-    for (uint8_t col = 0; col < COL_COUNT; ++col) {
-      pressedNow[row][col] = false;
-    }
-  }
-  for (uint8_t col = 0; col < COL_COUNT; ++col) {
-    digitalWrite(colPins[col], LOW);
-    pinMode(colPins[col], OUTPUT);
-    delayMicroseconds(30);
-    for (uint8_t row = 0; row < ROW_COUNT; ++row) {
-      pressedNow[row][col] = digitalRead(rowPins[row]) == LOW;
-    }
-    pinMode(colPins[col], INPUT_PULLUP);
-  }
-}
-
-void startAdvertisingNamed() {
-  NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
-  if (!adv) return;
-  adv->stop();
-  adv->setName("VanlynOkeY");          // siguraduhing nasa advertising ang pangalan
-  adv->enableScanResponse(true);
-  adv->start();
+void handleRelease(const KeyDef &k) {
+  if (!bleKeyboard.isConnected()) return;
+  if (!k.media) bleKeyboard.release(k.key);
 }
 
 void setup() {
   Serial.begin(115200);
-  delay(100);
+  Serial.println("Starting VanlynOkeY Keypad...");
 
-  Keyboard.begin();                    // Bluetooth muna, bago ang lahat
-  delay(300);
-  startAdvertisingNamed();
+  setRowsIdle();
+  for (uint8_t c = 0; c < COLS; c++) pinMode(colPins[c], INPUT_PULLUP);
 
-  for (uint8_t row = 0; row < ROW_COUNT; ++row) pinMode(rowPins[row], INPUT_PULLUP);
-  for (uint8_t col = 0; col < COL_COUNT; ++col) pinMode(colPins[col], INPUT_PULLUP);
-
-  // Kung may hawak na button pagkabukas, wag itong bilangin bilang pindot
-  scanMatrix();
-  for (uint8_t r = 0; r < ROW_COUNT; ++r) {
-    for (uint8_t c = 0; c < COL_COUNT; ++c) {
-      buttons[r][c].rawPressed = pressedNow[r][c];
-      buttons[r][c].staPressed = pressedNow[r][c];
+  for (uint8_t r = 0; r < ROWS; r++)
+    for (uint8_t c = 0; c < COLS; c++) {
+      keyState[r][c] = false;
+      lastRaw[r][c] = false;
+      lastChange[r][c] = 0;
     }
-  }
 
-  Serial.println("BLUETOOTH: VanlynOkeY");
+  bleKeyboard.begin();
 }
 
 void loop() {
-  scanMatrix();
-  const uint32_t now = millis();
-  const bool connected = Keyboard.isConnected();
+  unsigned long now = millis();
 
-  if (connected != wasConnected) {
-    wasConnected = connected;
-    Serial.println(connected ? "BLE connected" : "BLE disconnected");
-    if (connected) {
-      delay(300);
-      Keyboard.releaseAll();     // linisin ang anumang naiwang "pressed" na key
-    }
-  }
-  if (now - lastStatusAt >= 2000) {
-    lastStatusAt = now;
-    Serial.printf("BLE status: %s\n", connected ? "connected" : "not connected");
-    if (!connected) {
-      NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
-      if (adv && !adv->isAdvertising()) {
-        adv->start();                  // siguraduhing nakikita pa rin ang VanlynOkeY
-        Serial.println("Advertising ulit");
-      }
-    }
-  }
+  for (uint8_t r = 0; r < ROWS; r++) {
+    // Activate current row (LOW), others stay high-Z
+    pinMode(rowPins[r], OUTPUT);
+    digitalWrite(rowPins[r], LOW);
+    delayMicroseconds(50);
 
-  for (uint8_t row = 0; row < ROW_COUNT; ++row) {
-    for (uint8_t col = 0; col < COL_COUNT; ++col) {
-      ButtonState &button = buttons[row][col];
-      const bool isVol = (col == 0 && (row == 1 || row == 2));
-      bool current = pressedNow[row][col];
-      if (isVol && current) {
-        // "Multo": kung 3 kanto ng isang parihaba ay pinipindot, ang pang-apat ay maaaring multo lang
-        for (uint8_t r2 = 0; r2 < ROW_COUNT; ++r2) {
-          for (uint8_t c2 = 0; c2 < COL_COUNT; ++c2) {
-            if (r2 != row && c2 != col && pressedNow[row][c2] && pressedNow[r2][col] && pressedNow[r2][c2]) {
-              current = false;
-            }
-          }
-        }
+    for (uint8_t c = 0; c < COLS; c++) {
+      bool raw = (digitalRead(colPins[c]) == LOW);
+
+      if (raw != lastRaw[r][c]) {
+        lastRaw[r][c] = raw;
+        lastChange[r][c] = now;
       }
 
-      if (current != button.rawPressed) {
-        button.rawPressed = current;
-        button.changedAt = now;
-      }
-
-      if (button.staPressed != button.rawPressed &&
-          now - button.changedAt >= DEBOUNCE_MS) {
-        button.staPressed = button.rawPressed;
-        if (button.staPressed) {
-          Serial.printf("Button: row %u, column %u; BLE %s\n", row + 1, col + 1,
-                        connected ? "connected" : "not connected");
-          if (connected) sendButtonKey(row, col);
-          if (isVol) {
-            Serial.println(row == 1 ? "VOL+ sent" : "VOL- sent");
-            volNextAt[row - 1] = now + REPEAT_DELAY_MS;
-          }
-        }
+      if ((now - lastChange[r][c]) >= DEBOUNCE_MS && raw != keyState[r][c]) {
+        keyState[r][c] = raw;
+        Serial.printf("R%d C%d %s\n", r, c, raw ? "PRESSED" : "RELEASED");
+        if (raw) handlePress(keymap[r][c]);
+        else     handleRelease(keymap[r][c]);
       }
     }
-  }
 
-  // Hawak ang Vol+ / Vol- -> tuloy-tuloy ang pagbabago ng volume
-  for (uint8_t v = 0; v < 2; ++v) {
-    const uint8_t row = v + 1;
-    if (connected && buttons[row][0].staPressed && volNextAt[v] != 0 &&
-        (int32_t)(millis() - volNextAt[v]) >= 0) {
-      sendButtonKey(row, 0);
-      volNextAt[v] = millis() + REPEAT_RATE_MS;
-    }
-    if (!buttons[row][0].staPressed) volNextAt[v] = 0;
+    pinMode(rowPins[r], INPUT); // back to high-Z
   }
-
-  delay(5);
 }
