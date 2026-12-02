@@ -29,7 +29,7 @@ jobs:
 
       - name: Install libraries
         run: |
-          arduino-cli lib install "NimBLE-Arduino@1.4.3"
+          arduino-cli lib install "NimBLE-Arduino@2.1.0"
           git clone --depth 1 https://github.com/wakwak-koba/ESP32-NimBLE-Keyboard.git "$HOME/Arduino/libraries/ESP32-NimBLE-Keyboard"
 
       - name: Locate sketch
