@@ -1,53 +1,56 @@
-name: Build VanlynOkeY bin
+name: Build VanlynOkeY Keypad BT
 
 on:
-  workflow_dispatch:
   push:
     branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  SKETCH_DIR: VanlynOkeY_Keypad
+  SKETCH_NAME: VanlynOkeY_Keypad
+  # ESP32-C3 Super Mini = ESP32C3 Dev Module, USB CDC on boot enabled
+  FQBN: esp32:esp32:esp32c3:CDCOnBoot=cdc
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: arduino/setup-arduino-cli@v2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
 
       - name: Install ESP32 core
         run: |
           arduino-cli config init
           arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core update-index
-          for i in 1 2 3 4; do
-            arduino-cli core install esp32:esp32@2.0.17 && break
-            echo "Pumalya ang download, susubukan ulit ($i)..."
-            sleep 15
-          done
-          arduino-cli core list | grep esp32
+          arduino-cli core install esp32:esp32@2.0.17
 
       - name: Install libraries
         run: |
-          arduino-cli lib install NimBLE-Arduino
-          mkdir -p $HOME/Arduino/libraries
-          git clone https://github.com/wakwak-koba/ESP32-NimBLE-Keyboard $HOME/Arduino/libraries/ESP32-NimBLE-Keyboard
-          sed -i '1i #include <functional>' $HOME/Arduino/libraries/ESP32-NimBLE-Keyboard/src/BleKeyboard.h
+          arduino-cli lib install "NimBLE-Arduino@1.4.3"
+          git clone --depth 1 https://github.com/wakwak-koba/ESP32-NimBLE-Keyboard.git "$HOME/Arduino/libraries/ESP32-NimBLE-Keyboard"
 
       - name: Compile
         run: |
-          echo "Mga .ino na nasa repo:"
-          find . -name '*.ino' -not -path './sketch/*' | while read f; do echo "$f  ($(wc -l < "$f") lines)"; done
-          SRC="$(find . -name 'VanlynOkeY_BT.ino' -not -path './sketch/*' | head -n 1)"
-          if [ -z "$SRC" ]; then SRC="$(find . -name 'VanlynOkeY_WiFi.ino' -not -path './sketch/*' | head -n 1)"; fi
-          if [ -z "$SRC" ]; then SRC="$(find . -name 'VanlynOkeY_Keypad.ino' -not -path './sketch/*' | head -n 1)"; fi
-          if [ -z "$SRC" ]; then SRC="$(find . -name '*.ino' -not -path './sketch/*' | head -n 1)"; fi
-          NAME="$(basename "$SRC" .ino)"
-          echo "Gagamitin: $SRC ($(wc -l < "$SRC") lines)"
-          mkdir -p "sketch/$NAME"
-          cp "$SRC" "sketch/$NAME/$NAME.ino"
-          arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=huge_app --output-dir build "sketch/$NAME"
+          arduino-cli compile \
+            --fqbn "$FQBN" \
+            --export-binaries \
+            --output-dir build \
+            "$SKETCH_DIR"
 
-      - uses: actions/upload-artifact@v4
+      - name: List output
+        run: ls -lh build
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
         with:
-          name: VanlynOkeY-bin
-          path: build/*.bin
-          
+          name: VanlynOkeY_Keypad_BT_firmware
+          path: |
+            build/*.bin
+            build/*.elf
+            
