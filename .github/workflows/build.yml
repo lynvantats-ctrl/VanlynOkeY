@@ -19,7 +19,7 @@ jobs:
           arduino-cli config set library.enable_unsafe_install true
           arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core install esp32:esp32@2.0.17 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
-          arduino-cli lib install "NimBLE-Arduino@1.4.3"
+          arduino-cli lib install "NimBLE-Arduino"
           arduino-cli lib install --git-url https://github.com/wakwak-koba/ESP32-NimBLE-Keyboard.git
 
       - name: Find sketch
@@ -45,4 +45,3 @@ jobs:
         with:
           name: VanlynOkeY_Keypad_BT-firmware
           path: build/*.bin
-          
