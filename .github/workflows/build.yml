@@ -2,72 +2,35 @@ name: Build VanlynOkeY Keypad BT
 
 on:
   push:
-    branches: [ main, master ]
   pull_request:
   workflow_dispatch:
-
-env:
-  SKETCH_NAME: VanlynOkeY_Keypad_BT
-  # ESP32-C3 Super Mini: USB CDC On Boot enabled para gumana ang Serial sa USB
-  FQBN: esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashMode=qio,PartitionScheme=default
-  ESP32_CORE_VERSION: 2.0.17
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Arduino CLI
-        uses: arduino/setup-arduino-cli@v2
+      - uses: arduino/setup-arduino-cli@v2
 
-      - name: Install ESP32 core
+      - name: Install ESP32 core and libraries
         run: |
-          arduino-cli config init --overwrite
-          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
-          arduino-cli core update-index
-          arduino-cli core install esp32:esp32@${ESP32_CORE_VERSION}
+          arduino-cli config init
+          arduino-cli config set library.enable_unsafe_install true
+          arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core install esp32:esp32@2.0.17 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli lib install "NimBLE-Arduino@1.4.3"
+          arduino-cli lib install --git-url https://github.com/wakwak-koba/ESP32-NimBLE-Keyboard.git
 
-      - name: Install ESP32 BLE Keyboard library
-        run: |
-          mkdir -p "$HOME/Arduino/libraries"
-          git clone --depth 1 https://github.com/T-vK/ESP32-BLE-Keyboard.git \
-            "$HOME/Arduino/libraries/ESP32-BLE-Keyboard"
-
-      - name: Prepare sketch folder
-        run: |
-          INO=$(find . -type f -name "*.ino" -not -path "./build/*" -not -path "./.git/*" | head -n 1)
-          if [ -z "$INO" ]; then
-            echo "::error::Walang .ino file na nakita sa repo"
-            exit 1
-          fi
-          echo "Nakita: $INO"
-          SRC_DIR=$(dirname "$INO")
-          mkdir -p "/tmp/sketch/${SKETCH_NAME}"
-          cp "$INO" "/tmp/sketch/${SKETCH_NAME}/${SKETCH_NAME}.ino"
-          find "$SRC_DIR" -maxdepth 1 -type f \( -name "*.h" -o -name "*.cpp" -o -name "*.c" \) -exec cp {} "/tmp/sketch/${SKETCH_NAME}/" \;
-          ls -la "/tmp/sketch/${SKETCH_NAME}"
-
-      - name: Compile sketch
+      - name: Compile
         run: |
           arduino-cli compile \
-            --fqbn "${FQBN}" \
+            --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc \
             --output-dir build \
-            --warnings default \
-            "/tmp/sketch/${SKETCH_NAME}"
+            VanlynOkeY_Keypad_BT
 
-      - name: List output
-        run: ls -lh build
-
-      - name: Upload firmware
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: VanlynOkeY_Keypad_BT_firmware
-          path: |
-            build/*.bin
-            build/*.elf
-            build/*.map
-          if-no-files-found: error
+          name: VanlynOkeY_Keypad_BT-firmware
+          path: build/*.bin
           
