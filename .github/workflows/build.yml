@@ -1,7 +1,11 @@
-name: Build VanlynOkeY Keypad BT
+# VanlynOkeY BT — GitHub Actions build (Arduino .ino) for ESP32-C3 Super Mini
+# Ilagay sa: .github/workflows/build.yml
+# Sketch: VanlynOkeY_BT/VanlynOkeY_BT.ino
+name: Build VanlynOkeY BT (.ino)
 
 on:
   push:
+    branches: [ main, master ]
   pull_request:
   workflow_dispatch:
 
@@ -9,39 +13,45 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: arduino/setup-arduino-cli@v2
+      - name: Install arduino-cli
+        uses: arduino/setup-arduino-cli@v2
 
-      - name: Install ESP32 core and libraries
+      - name: Install ESP32 core + libraries
         run: |
           arduino-cli config init
           arduino-cli config set library.enable_unsafe_install true
-          arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
-          arduino-cli core install esp32:esp32@2.0.17 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
-          arduino-cli lib install "NimBLE-Arduino"
-          arduino-cli lib install --git-url https://github.com/wakwak-koba/ESP32-NimBLE-Keyboard.git
-
-      - name: Find sketch
-        run: |
-          INO=$(find . -name "*.ino" -not -path "./.git/*" | head -n 1)
-          if [ -z "$INO" ]; then
-            echo "No .ino file found in the repository"; exit 1
-          fi
-          echo "Found: $INO"
-          NAME=$(basename "$INO" .ino)
-          mkdir -p "_sketch/$NAME"
-          cp "$INO" "_sketch/$NAME/$NAME.ino"
-          echo "SKETCH_DIR=_sketch/$NAME" >> "$GITHUB_ENV"
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@2.0.17
+          arduino-cli lib install "NimBLE-Arduino@1.4.3"
+          arduino-cli lib install --git-url https://github.com/T-vK/ESP32-BLE-Keyboard
 
       - name: Compile
         run: |
           arduino-cli compile \
-            --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc \
-            --output-dir build \
-            "$SKETCH_DIR"
+            --fqbn "esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashMode=dio,PartitionScheme=default" \
+            --build-property "compiler.cpp.extra_flags=-DUSE_NIMBLE" \
+            --build-property "compiler.c.extra_flags=-DUSE_NIMBLE" \
+            --output-dir dist \
+            VanlynOkeY_BT
 
-      - uses: actions/upload-artifact@v4
+      - name: Rename binaries
+        run: |
+          cd dist
+          mv VanlynOkeY_BT.ino.bin            VanlynOkeY_BT_firmware.bin
+          mv VanlynOkeY_BT.ino.bootloader.bin VanlynOkeY_BT_bootloader.bin
+          mv VanlynOkeY_BT.ino.partitions.bin VanlynOkeY_BT_partitions.bin
+          mv VanlynOkeY_BT.ino.merged.bin     VanlynOkeY_BT_merged.bin
+          rm -f *.elf *.map
+          sha256sum * | tee SHA256SUMS.txt
+          ls -la
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
         with:
-          name: VanlynOkeY_Keypad_BT-firmware
-          path: build/*.bin
+          name: VanlynOkeY-BT-firmware
+          path: dist/*
+          
