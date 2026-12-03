@@ -7,7 +7,6 @@ on:
   workflow_dispatch:
 
 env:
-  SKETCH_DIR: VanlynOkeY_Keypad_BT
   SKETCH_NAME: VanlynOkeY_Keypad_BT
   # ESP32-C3 Super Mini: USB CDC On Boot enabled para gumana ang Serial sa USB
   FQBN: esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashMode=qio,PartitionScheme=default
@@ -37,13 +36,27 @@ jobs:
           git clone --depth 1 https://github.com/T-vK/ESP32-BLE-Keyboard.git \
             "$HOME/Arduino/libraries/ESP32-BLE-Keyboard"
 
+      - name: Prepare sketch folder
+        run: |
+          INO=$(find . -type f -name "*.ino" -not -path "./build/*" -not -path "./.git/*" | head -n 1)
+          if [ -z "$INO" ]; then
+            echo "::error::Walang .ino file na nakita sa repo"
+            exit 1
+          fi
+          echo "Nakita: $INO"
+          SRC_DIR=$(dirname "$INO")
+          mkdir -p "/tmp/sketch/${SKETCH_NAME}"
+          cp "$INO" "/tmp/sketch/${SKETCH_NAME}/${SKETCH_NAME}.ino"
+          find "$SRC_DIR" -maxdepth 1 -type f \( -name "*.h" -o -name "*.cpp" -o -name "*.c" \) -exec cp {} "/tmp/sketch/${SKETCH_NAME}/" \;
+          ls -la "/tmp/sketch/${SKETCH_NAME}"
+
       - name: Compile sketch
         run: |
           arduino-cli compile \
             --fqbn "${FQBN}" \
             --output-dir build \
             --warnings default \
-            "${SKETCH_DIR}"
+            "/tmp/sketch/${SKETCH_NAME}"
 
       - name: List output
         run: ls -lh build
