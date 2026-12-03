@@ -22,12 +22,24 @@ jobs:
           arduino-cli lib install "NimBLE-Arduino@1.4.3"
           arduino-cli lib install --git-url https://github.com/wakwak-koba/ESP32-NimBLE-Keyboard.git
 
+      - name: Find sketch
+        run: |
+          INO=$(find . -name "*.ino" -not -path "./.git/*" | head -n 1)
+          if [ -z "$INO" ]; then
+            echo "No .ino file found in the repository"; exit 1
+          fi
+          echo "Found: $INO"
+          NAME=$(basename "$INO" .ino)
+          mkdir -p "_sketch/$NAME"
+          cp "$INO" "_sketch/$NAME/$NAME.ino"
+          echo "SKETCH_DIR=_sketch/$NAME" >> "$GITHUB_ENV"
+
       - name: Compile
         run: |
           arduino-cli compile \
             --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc \
             --output-dir build \
-            VanlynOkeY_Keypad_BT
+            "$SKETCH_DIR"
 
       - uses: actions/upload-artifact@v4
         with:
