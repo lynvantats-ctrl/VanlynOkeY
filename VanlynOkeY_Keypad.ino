@@ -215,6 +215,36 @@ void scanMatrix() {
   }
 }
 
+// ---------------- BLE advertising (para lumabas ang pangalan) ----------------
+// Ang 20-character na pangalan + HID service + appearance ay hindi kasya sa
+// iisang 31-byte advertising packet, kaya nawawala ang pangalan sa scan.
+// Solusyon: maikling pangalan sa advertising packet, buong pangalan sa scan response.
+bool advFixed = false;
+
+void fixAdvertising() {
+  BLEAdvertising* adv = BLEDevice::getAdvertising();
+  if (adv == nullptr) return;
+
+  adv->stop();
+
+  BLEAdvertisementData advData;
+  advData.setFlags(0x06);                           // General discoverable, no BR/EDR
+  advData.setAppearance(0x03C1);                    // HID Keyboard
+  advData.setCompleteServices(BLEUUID((uint16_t)0x1812));   // HID service
+  advData.setShortName("VanlynOkeY");
+
+  BLEAdvertisementData scanData;
+  scanData.setName(DEVICE_NAME);                    // buong pangalan: "VanlynOkeY Keypad BT"
+
+  adv->setAdvertisementData(advData);
+  adv->setScanResponseData(scanData);
+  adv->setScanResponse(true);
+  adv->start();
+
+  advFixed = true;
+  DBG("Advertising name: %s\n", DEVICE_NAME);
+}
+
 // ---------------- Arduino ----------------
 void setup() {
   Serial.begin(115200);
@@ -238,6 +268,11 @@ void loop() {
   if (conn != wasConnected) {
     wasConnected = conn;
     DBG(conn ? "BT connected\n" : "BT disconnected\n");
+  }
+
+  // Hintayin munang matapos ang BLE init ng library, saka ayusin ang advertising
+  if (!advFixed && millis() > 2500 && BLEDevice::getInitialized() && !conn) {
+    fixAdvertising();
   }
 
   scanMatrix();            // laging nag-i-scan para makita sa Serial kahit hindi pa connected
