@@ -18,6 +18,8 @@
 */
 
 #include <BleKeyboard.h>
+#include <BLEDevice.h>
+#include <BLEAdvertising.h>
 
 #define DEVICE_NAME  "VanlynOkeY Keypad BT"
 #define DEVICE_MFR   "Jovanie & Eddielyn"
