@@ -35,7 +35,7 @@ const uint8_t  BACKSPACE_GAP_MS    = 30;    // pagitan ng Backspace at kasunod n
 
 #define DEBUG_SERIAL 1                      // 1 = may print sa Serial Monitor (115200)
 #if DEBUG_SERIAL
-  #define DBG(...)  Serial.printf(__VA_ARGS__)
+  #define DBG(...)  do { if (Serial) Serial.printf(__VA_ARGS__); } while (0)
 #else
   #define DBG(...)
 #endif
@@ -190,18 +190,52 @@ void handlePress(uint8_t r, uint8_t c) {
   mtLastTime = millis();   // simula ng 700ms ay pagkatapos ng send
 }
 
-void scanMatrix() {
-  uint32_t now = millis();
+// Binabasa ang buong matrix sa DALAWANG direksyon:
+//  1) Row = LOW, Col = INPUT_PULLUP  (karaniwang wiring / walang diode)
+//  2) Col = LOW, Row = INPUT_PULLUP  (kung baligtad ang diode)
+// Kaya gagana ang button kahit alin ang direksyon ng diode o kahit walang diode.
+void readMatrix(bool raw[ROWS][COLS]) {
+  for (uint8_t r = 0; r < ROWS; r++)
+    for (uint8_t c = 0; c < COLS; c++) raw[r][c] = false;
 
+  // --- Direksyon 1: drive ROW ---
+  for (uint8_t c = 0; c < COLS; c++) pinMode(colPins[c], INPUT_PULLUP);
   for (uint8_t r = 0; r < ROWS; r++) {
-    // Lahat ng row high-impedance, iyong active lang ang LOW
     for (uint8_t i = 0; i < ROWS; i++) pinMode(rowPins[i], INPUT);
     pinMode(rowPins[r], OUTPUT);
     digitalWrite(rowPins[r], LOW);
-    delayMicroseconds(30);
-
+    delayMicroseconds(60);
     for (uint8_t c = 0; c < COLS; c++) {
-      bool pressed = (digitalRead(colPins[c]) == LOW);
+      if (digitalRead(colPins[c]) == LOW) raw[r][c] = true;
+    }
+  }
+  for (uint8_t i = 0; i < ROWS; i++) pinMode(rowPins[i], INPUT);
+
+  // --- Direksyon 2: drive COL ---
+  for (uint8_t r = 0; r < ROWS; r++) pinMode(rowPins[r], INPUT_PULLUP);
+  for (uint8_t c = 0; c < COLS; c++) {
+    for (uint8_t i = 0; i < COLS; i++) pinMode(colPins[i], INPUT);
+    pinMode(colPins[c], OUTPUT);
+    digitalWrite(colPins[c], LOW);
+    delayMicroseconds(60);
+    for (uint8_t r = 0; r < ROWS; r++) {
+      if (digitalRead(rowPins[r]) == LOW) raw[r][c] = true;
+    }
+  }
+
+  // Ibalik sa idle
+  for (uint8_t i = 0; i < COLS; i++) pinMode(colPins[i], INPUT_PULLUP);
+  for (uint8_t i = 0; i < ROWS; i++) pinMode(rowPins[i], INPUT);
+}
+
+void scanMatrix() {
+  static bool raw[ROWS][COLS];
+  readMatrix(raw);
+  uint32_t now = millis();
+
+  for (uint8_t r = 0; r < ROWS; r++) {
+    for (uint8_t c = 0; c < COLS; c++) {
+      bool pressed = raw[r][c];
 
       if (pressed != lastRaw[r][c]) {
         lastRaw[r][c] = pressed;
@@ -213,7 +247,6 @@ void scanMatrix() {
         if (pressed) handlePress(r, c);
       }
     }
-    pinMode(rowPins[r], INPUT);
   }
 }
 
@@ -275,6 +308,12 @@ void loop() {
   // Hintayin munang matapos ang BLE init ng library, saka ayusin ang advertising
   if (!advFixed && millis() > 2500 && BLEDevice::getInitialized() && !conn) {
     fixAdvertising();
+  }
+
+  static uint32_t lastBeat = 0;
+  if (millis() - lastBeat > 5000) {
+    lastBeat = millis();
+    DBG("alive | BT %s\n", conn ? "connected" : "waiting");
   }
 
   scanMatrix();            // laging nag-i-scan para makita sa Serial kahit hindi pa connected
