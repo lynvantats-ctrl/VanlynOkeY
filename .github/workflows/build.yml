@@ -1,6 +1,6 @@
 # VanlynOkeY BT — GitHub Actions build (Arduino .ino) for ESP32-C3 Super Mini
 # Ilagay sa: .github/workflows/build.yml
-# Sketch: VanlynOkeY_BT/VanlynOkeY_BT.ino
+# Sketch: hahanapin ng workflow ang kahit anong .ino sa repo
 name: Build VanlynOkeY BT (.ino)
 
 on:
@@ -29,6 +29,14 @@ jobs:
           arduino-cli lib install "NimBLE-Arduino@1.4.3"
           arduino-cli lib install --git-url https://github.com/T-vK/ESP32-BLE-Keyboard
 
+      - name: Prepare sketch (auto-find .ino)
+        run: |
+          INO=$(find . -name '*.ino' -not -path './sketch/*' | head -1)
+          if [ -z "$INO" ]; then echo "Walang .ino file sa repo!"; exit 1; fi
+          echo "Found: $INO"
+          mkdir -p sketch/VanlynOkeY_BT
+          cp "$INO" sketch/VanlynOkeY_BT/VanlynOkeY_BT.ino
+
       - name: Compile
         run: |
           arduino-cli compile \
@@ -36,7 +44,7 @@ jobs:
             --build-property "compiler.cpp.extra_flags=-DUSE_NIMBLE" \
             --build-property "compiler.c.extra_flags=-DUSE_NIMBLE" \
             --output-dir dist \
-            VanlynOkeY_BT
+            sketch/VanlynOkeY_BT
 
       - name: Rename binaries
         run: |
