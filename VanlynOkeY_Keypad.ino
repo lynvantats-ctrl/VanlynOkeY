@@ -27,7 +27,16 @@ BleKeyboard bleKeyboard(DEVICE_NAME, DEVICE_MFR, 100);
 // ---------------- Settings ----------------
 const uint16_t MULTITAP_TIMEOUT_MS = 700;   // TIMEOUT: 700ms
 const uint8_t  DEBOUNCE_MS         = 25;
-const uint8_t  SCAN_INTERVAL_MS    = 5;
+const uint8_t  SCAN_INTERVAL_MS    = 2;
+const uint8_t  KEY_HOLD_MS         = 20;    // gaano katagal hawak ang bawat key (para hindi ma-miss ng phone/TV)
+const uint8_t  BACKSPACE_GAP_MS    = 30;    // pagitan ng Backspace at kasunod na letra (multi-tap)
+
+#define DEBUG_SERIAL 1                      // 1 = may print sa Serial Monitor (115200)
+#if DEBUG_SERIAL
+  #define DBG(...)  Serial.printf(__VA_ARGS__)
+#else
+  #define DBG(...)
+#endif
 
 // Mga key na walang nakasaad na function sa larawan - palitan kung gusto
 #define KEY_BGV      KEY_F1
@@ -141,7 +150,10 @@ void sendAction(const Action& a) {
 
 void handlePress(uint8_t r, uint8_t c) {
   const KeyDef& kd = keymap[r][c];
+  DBG("PRESS R%uC%u (GPIO%u x GPIO%u)\n", r + 1, c + 1, rowPins[r], colPins[c]);
+
   if (kd.count == 0) return;
+  if (!bleKeyboard.isConnected()) { DBG("  (BT not connected)\n"); return; }
 
   uint32_t now = millis();
 
@@ -152,7 +164,7 @@ void handlePress(uint8_t r, uint8_t c) {
     return;
   }
 
-  // Multi-tap
+  // Multi-tap: pareho ang key at nasa loob ng 700ms
   bool sameKey = (mtRow == (int8_t)r && mtCol == (int8_t)c &&
                   (now - mtLastTime) <= MULTITAP_TIMEOUT_MS);
 
@@ -161,18 +173,19 @@ void handlePress(uint8_t r, uint8_t c) {
     // Kapag character ang huling na-type, burahin muna bago palitan
     if (mtLastKind == K_CHAR) {
       bleKeyboard.write(KEY_BACKSPACE);
-      delay(5);
+      delay(BACKSPACE_GAP_MS);
     }
   } else {
     mtIndex = 0;
   }
 
   const Action& a = kd.taps[mtIndex];
+  DBG("  multi-tap index %u\n", mtIndex);
   sendAction(a);
 
   mtRow = r; mtCol = c;
   mtLastKind = a.kind;
-  mtLastTime = now;
+  mtLastTime = millis();   // simula ng 700ms ay pagkatapos ng send
 }
 
 void scanMatrix() {
@@ -213,13 +226,20 @@ void setup() {
   memset(lastRaw, 0, sizeof(lastRaw));
   memset(lastChange, 0, sizeof(lastChange));
 
+  bleKeyboard.setDelay(KEY_HOLD_MS);
   bleKeyboard.begin();
   Serial.println("VanlynOkeY Keypad BT started");
 }
 
+bool wasConnected = false;
+
 void loop() {
-  if (bleKeyboard.isConnected()) {
-    scanMatrix();
+  bool conn = bleKeyboard.isConnected();
+  if (conn != wasConnected) {
+    wasConnected = conn;
+    DBG(conn ? "BT connected\n" : "BT disconnected\n");
   }
+
+  scanMatrix();            // laging nag-i-scan para makita sa Serial kahit hindi pa connected
   delay(SCAN_INTERVAL_MS);
 }
