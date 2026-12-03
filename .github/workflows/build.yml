@@ -2,12 +2,16 @@ name: Build VanlynOkeY Keypad BT
 
 on:
   push:
+    branches: [ main, master ]
   pull_request:
   workflow_dispatch:
 
 env:
-  # ESP32-C3 Super Mini = ESP32C3 Dev Module, USB CDC on boot enabled
-  FQBN: esp32:esp32:esp32c3:CDCOnBoot=cdc
+  SKETCH_DIR: VanlynOkeY_Keypad_BT
+  SKETCH_NAME: VanlynOkeY_Keypad_BT
+  # ESP32-C3 Super Mini: USB CDC On Boot enabled para gumana ang Serial sa USB
+  FQBN: esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashMode=qio,PartitionScheme=default
+  ESP32_CORE_VERSION: 2.0.17
 
 jobs:
   build:
@@ -22,38 +26,24 @@ jobs:
 
       - name: Install ESP32 core
         run: |
-          arduino-cli config init
+          arduino-cli config init --overwrite
           arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core update-index
-          arduino-cli core install esp32:esp32@2.0.17
+          arduino-cli core install esp32:esp32@${ESP32_CORE_VERSION}
 
-      - name: Install libraries
+      - name: Install ESP32 BLE Keyboard library
         run: |
-          arduino-cli lib install "NimBLE-Arduino@2.1.0"
-          git clone --depth 1 https://github.com/wakwak-koba/ESP32-NimBLE-Keyboard.git "$HOME/Arduino/libraries/ESP32-NimBLE-Keyboard"
+          mkdir -p "$HOME/Arduino/libraries"
+          git clone --depth 1 https://github.com/T-vK/ESP32-BLE-Keyboard.git \
+            "$HOME/Arduino/libraries/ESP32-BLE-Keyboard"
 
-      - name: Locate sketch
-        run: |
-          echo "Files in repo:"
-          find . -type f -not -path './.git/*' | head -50
-          INO=$(find . -name '*.ino' -not -path './.git/*' | head -n 1)
-          if [ -z "$INO" ]; then
-            echo "::error::Walang .ino file sa repo. I-upload ang VanlynOkeY_Keypad.ino"
-            exit 1
-          fi
-          echo "Found: $INO"
-          NAME=$(basename "$INO" .ino)
-          mkdir -p "_sketch/$NAME"
-          cp "$INO" "_sketch/$NAME/$NAME.ino"
-          echo "SKETCH_PATH=_sketch/$NAME" >> "$GITHUB_ENV"
-
-      - name: Compile
+      - name: Compile sketch
         run: |
           arduino-cli compile \
-            --fqbn "$FQBN" \
-            --export-binaries \
+            --fqbn "${FQBN}" \
             --output-dir build \
-            "$SKETCH_PATH"
+            --warnings default \
+            "${SKETCH_DIR}"
 
       - name: List output
         run: ls -lh build
@@ -65,4 +55,6 @@ jobs:
           path: |
             build/*.bin
             build/*.elf
-            
+            build/*.map
+          if-no-files-found: error
+          
