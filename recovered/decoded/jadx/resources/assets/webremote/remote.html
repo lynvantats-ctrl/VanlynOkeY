@@ -1,1 +1,1807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>SongHub - Karaoke Remote</title>
+    <style>
+        /* DSEG7 Classic (7-segment display font) embedded so the keypad readout needs no network.
+           woff2 first; woff is the fallback for older Safari / Android WebKit. */
+        @font-face {
+            font-family: "DSEG7Classic";
+            font-style: italic;
+            font-weight: 700;
+            font-display: block;
+            src: url("data:font/woff2;base64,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") format("woff2"),
+                 url("data:font/woff;base64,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") format("woff");
+        }
+        :root {
+            --bg-color: #000000;
+            --card-bg: rgba(28, 28, 40, 0.82);
+            --card-hover: #2C2C2E;
+            --text-primary: #FFFFFF;
+            --text-secondary: #8E8E93;
+            --accent-blue: #0A84FF;
+            --accent-green: #30D158;
+            --accent-red: #FF453A;
+            --accent-orange: #FF9F0A;
+            --accent-purple: #BF5AF2;
+            --accent-teal: #64D2FF;
+            --separator: #2C2C2E;
+            --search-bg: #2C2C2E;
+            --badge-bg: #2C2C2E;
+            --tabbar-bg: rgba(28, 28, 30, 0.85);
+            --modal-bg: rgba(28, 28, 30, 0.95);
+        }
 
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* Stops iOS double-tap-to-zoom from swallowing fast repeated taps */
+        button, .song-item, .nav-item {
+            touch-action: manipulation;
+        }
+
+        /* iOS Safari: -webkit-user-select:none on an input makes it impossible to type in */
+        input, textarea {
+            -webkit-user-select: text;
+            user-select: text;
+            -webkit-appearance: none;
+        }
+
+        /* Cyan + magenta glow behind everything. A fixed pseudo-element is used
+           instead of background-attachment:fixed because iOS Safari handles that badly. */
+        body::before {
+            content: "";
+            position: fixed;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            left: 0;
+            z-index: -1;
+            pointer-events: none;
+            background:
+                radial-gradient(circle at 0% 0%, rgba(0, 229, 255, 0.28) 0%, rgba(0, 229, 255, 0) 55%),
+                radial-gradient(circle at 100% 100%, rgba(255, 0, 200, 0.26) 0%, rgba(255, 0, 200, 0) 55%),
+                radial-gradient(circle at 100% 0%, rgba(150, 90, 255, 0.12) 0%, rgba(150, 90, 255, 0) 45%);
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px));
+            padding-top: 10px;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Top Header */
+        .app-header {
+            padding: 8px 16px 12px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .brand-icon-svg {
+            width: 26px;
+            height: 26px;
+            fill: var(--accent-blue);
+        }
+
+        .brand-logo {
+            display: block;
+            height: 44px;
+            width: auto;
+            max-width: 62vw;
+        }
+
+        .brand-title {
+            font-size: 26px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            margin: 0;
+            font-weight: 800;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            background: linear-gradient(90deg, #5CF2D6 0%, #7FB2F0 50%, #B86BFF 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .connection-status {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            font-weight: 600;
+            background-color: var(--badge-bg);
+            padding: 5px 12px;
+            border-radius: 20px;
+            color: var(--accent-green);
+            letter-spacing: 0.3px;
+            text-transform: uppercase;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .status-dot {
+            width: 6px;
+            height: 6px;
+            background-color: var(--accent-green);
+            border-radius: 50%;
+            box-shadow: 0 0 8px var(--accent-green);
+        }
+
+        .status-dot.disconnected {
+            background-color: var(--accent-red);
+            box-shadow: 0 0 8px var(--accent-red);
+        }
+
+        /* Digital Display Screen (iOS 26 style) */
+        .digital-screen-container {
+            margin-bottom: 12px;
+        }
+
+        .digital-screen {
+            background-color: var(--card-bg);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 16px;
+            padding: 16px 16px 16px 22px;  /* extra left pad balances the trailing letter-spacing so digits sit centred */
+            text-align: center;
+            font-family: "DSEG7Classic", monospace;
+            font-style: italic;
+            font-size: 34px;
+            font-weight: 700;
+            letter-spacing: 6px;
+            color: var(--accent-teal);
+            text-shadow: 0 0 10px rgba(100, 210, 255, 0.4);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+
+        /* Views / Tabs */
+        .tab-content {
+            display: none;
+            padding: 0 16px;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* Remote Button Grid Layout */
+        .remote-layout {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        /* Row 1: Playback Controls (4 colored buttons) */
+        .grid-4 {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+        }
+
+        .btn-playback {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 12px 4px;
+            border-radius: 14px;
+            border: none;
+            color: white;
+            cursor: pointer;
+            gap: 4px;
+            transition: transform 0.1s;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.25);
+        }
+
+        .btn-playback:active {
+            transform: scale(0.94);
+        }
+
+        .btn-playback .icon {
+            font-size: 18px;
+        }
+
+        .btn-playback .label {
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.3px;
+        }
+
+        .btn-blue { background-color: var(--accent-blue); }
+        .btn-green { background-color: var(--accent-green); color: #000; }
+        .btn-orange { background-color: var(--accent-orange); }
+        .btn-red { background-color: var(--accent-red); }
+        .btn-purple { background-color: var(--accent-purple); }
+        .btn-teal { background-color: var(--accent-teal); color: #000; }
+
+        /* Numeric Keypad Grid (3x4) */
+        .keypad-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        .btn-num {
+            background-color: var(--card-bg);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 14px;
+            padding: 16px 0;
+            color: var(--text-primary);
+            font-size: 24px;
+            font-weight: 600;
+            text-align: center;
+            cursor: pointer;
+            transition: background-color 0.15s, transform 0.05s;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+        }
+
+        .btn-num:active {
+            background-color: var(--card-hover);
+            transform: scale(0.95);
+        }
+
+        /* Keypad Action Row (4 colored buttons) */
+        .btn-action {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 12px 2px;
+            border-radius: 14px;
+            border: none;
+            color: white;
+            cursor: pointer;
+            gap: 3px;
+            transition: transform 0.1s;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.25);
+        }
+
+        .btn-action:active {
+            transform: scale(0.94);
+        }
+
+        .btn-action .icon {
+            font-size: 16px;
+        }
+
+        .btn-action .label {
+            font-size: 10px;
+            font-weight: 700;
+        }
+
+        /* Audio Adjustments Grid (KEY, TEMPO, VOLUME) */
+        .adj-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            background-color: var(--card-bg);
+            border-radius: 16px;
+            padding: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+        }
+
+        .adj-col {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .adj-header {
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--text-secondary);
+            letter-spacing: 0.5px;
+        }
+
+        .adj-btn-box {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            background-color: var(--search-bg);
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .adj-step-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-primary);
+            padding: 11px 0;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+            text-align: center;
+            transition: background-color 0.15s;
+        }
+
+        .adj-step-btn:active {
+            background-color: var(--card-hover);
+        }
+
+        .adj-divider {
+            height: 1px;
+            background-color: rgba(255, 255, 255, 0.08);
+        }
+
+        /* Function Toggles Row (5 buttons: MELODY, MPX, BGV, PROJ, MODE) */
+        .grid-5 {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+        }
+
+        .btn-fn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background-color: var(--card-bg);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 14px;
+            padding: 12px 2px;
+            color: var(--text-primary);
+            cursor: pointer;
+            gap: 4px;
+            transition: background-color 0.15s, transform 0.05s;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+        }
+
+        .btn-fn:active {
+            background-color: var(--card-hover);
+            transform: scale(0.95);
+        }
+
+        .btn-fn .icon {
+            font-size: 16px;
+        }
+
+        .btn-fn .label {
+            font-size: 9px;
+            font-weight: 700;
+            color: var(--text-secondary);
+        }
+
+        /* --- SONG LIST & SEARCH --- */
+        .search-container {
+            position: relative;
+            margin-bottom: 10px;
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 11px 12px 11px 38px;
+            background-color: var(--search-bg);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 12px;
+            font-size: 16px;
+            color: var(--text-primary);
+            outline: none;
+        }
+
+        .search-icon-svg {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 16px;
+            height: 16px;
+            fill: var(--text-secondary);
+        }
+
+        .segmented-control {
+            display: flex;
+            background-color: var(--search-bg);
+            border-radius: 10px;
+            padding: 2px;
+            margin-bottom: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .segment-btn {
+            flex: 1;
+            padding: 7px 0;
+            text-align: center;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            background: transparent;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .segment-btn.active {
+            background-color: var(--card-hover);
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
+        .song-list {
+            background-color: var(--card-bg);
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            max-height: 60vh;              /* fallback; JS (fitLists) sets a pixel value from window.innerHeight */
+            overflow-x: hidden;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;   /* momentum scrolling on old iOS */
+            overscroll-behavior: contain;        /* ignored by browsers that don't know it */
+            -webkit-transform: translateZ(0);    /* old Safari: make rounded corners clip a scrolling child */
+            transform: translateZ(0);
+        }
+
+        .song-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 16px;
+            border-bottom: 0.5px solid var(--separator);
+            cursor: pointer;
+            -webkit-touch-callout: none;
+        }
+
+        .song-item:last-child {
+            border-bottom: none;
+        }
+
+        .song-item:active {
+            background-color: var(--card-hover);
+        }
+
+        .song-info {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            flex: 1 1 auto;
+            min-width: 0;                  /* lets long titles shrink/wrap instead of pushing the arrow out */
+        }
+
+        /* Second line: #code  MIDI  Artist */
+        .song-meta-row {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            min-width: 0;
+        }
+
+        .song-code {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--accent-blue);
+            background-color: var(--badge-bg);
+            padding: 1px 7px;
+            border-radius: 6px;
+            border: 1px solid rgba(10, 132, 255, 0.2);
+            flex: 0 0 auto;                /* never squash the badge */
+            white-space: nowrap;
+        }
+
+        .song-type {
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            padding: 1px 6px;
+            border-radius: 6px;
+            border: 1px solid transparent;
+            flex: 0 0 auto;
+            white-space: nowrap;
+        }
+        .song-type.midi {
+            color: #30d158;
+            background-color: rgba(48, 209, 88, 0.14);
+            border-color: rgba(48, 209, 88, 0.3);
+        }
+        .song-type.mp3 {
+            color: #ff9f0a;
+            background-color: rgba(255, 159, 10, 0.14);
+            border-color: rgba(255, 159, 10, 0.3);
+        }
+
+        .song-title {
+            display: block;
+            font-size: 16px;
+            font-weight: 600;
+            line-height: 1.25;
+            letter-spacing: -0.3px;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            /* max 2 lines, then "..." (old WebKit supports -webkit-line-clamp) */
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+            overflow: hidden;
+        }
+
+        .song-artist {
+            display: block;
+            flex: 1 1 0%;
+            min-width: 0;
+            font-size: 13px;
+            color: var(--text-secondary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .action-arrow {
+            color: var(--text-secondary);
+            font-size: 14px;
+            flex: 0 0 auto;                /* keep the chevron visible and unsquished */
+            margin-left: 12px;
+        }
+
+        /* Modal Dialog (iOS 26 Action Sheet) */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            left: 0;
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            z-index: 3000;
+            display: flex;
+            align-items: flex-end;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease;
+        }
+
+        .modal-overlay.show {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .modal-sheet {
+            width: 100%;
+            background-color: var(--modal-bg);
+            backdrop-filter: blur(30px);
+            -webkit-backdrop-filter: blur(30px);
+            border-top-left-radius: 20px;
+            border-top-right-radius: 20px;
+            padding: 20px 16px 36px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            transform: translateY(100%);
+            transition: transform 0.3s cubic-bezier(0.1, 0.9, 0.2, 1);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .modal-overlay.show .modal-sheet {
+            transform: translateY(0);
+        }
+
+        .modal-song-info {
+            text-align: center;
+            margin-bottom: 8px;
+        }
+
+        .modal-song-title {
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .modal-song-meta {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .modal-btn {
+            background-color: var(--card-hover);
+            color: var(--text-primary);
+            border: none;
+            width: 100%;
+            padding: 14px;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: center;
+        }
+
+        .modal-btn.primary { background-color: var(--accent-blue); color: white; }
+        .modal-btn.reserve { background-color: var(--accent-orange); color: white; }
+        .modal-btn.priority { background-color: var(--accent-purple); color: white; }
+        .modal-btn.cancel { background-color: transparent; color: var(--accent-red); margin-top: 4px; }
+
+        /* iOS Bottom Navigation Bar */
+        /* iOS 26 "Liquid Glass" floating tab bar: a translucent capsule that floats above the content,
+           with a glass "lozenge" that slides under the selected tab. */
+        .bottom-nav {
+            position: fixed;
+            left: 16px;
+            right: 16px;
+            bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+            z-index: 1000;
+            display: flex;
+            align-items: stretch;
+            padding: 4px;
+            border-radius: 999px;
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 100%), rgba(34, 34, 40, 0.42);
+            backdrop-filter: blur(28px) saturate(190%);
+            -webkit-backdrop-filter: blur(28px) saturate(190%);
+            border: 0.5px solid rgba(255, 255, 255, 0.16);
+            box-shadow:
+                0 10px 30px rgba(0, 0, 0, 0.45),
+                0 2px 6px rgba(0, 0, 0, 0.30),
+                inset 0 1px 0 rgba(255, 255, 255, 0.28),
+                inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+            --i: 0;
+        }
+
+        @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+            .bottom-nav { background: rgba(40, 40, 46, 0.94); }
+        }
+
+        /* Sliding glass lozenge behind the active tab */
+        .nav-indicator {
+            position: absolute;
+            top: 4px;
+            bottom: 4px;
+            left: 4px;
+            width: calc((100% - 8px) / var(--n, 4));
+            border-radius: 999px;
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.08) 100%);
+            box-shadow:
+                inset 0 1px 0 rgba(255, 255, 255, 0.35),
+                inset 0 0 0 0.5px rgba(255, 255, 255, 0.12),
+                0 2px 8px rgba(0, 0, 0, 0.25);
+            transform: translateX(calc(var(--i) * 100%));
+            transition: transform 0.38s cubic-bezier(0.32, 1.25, 0.5, 1);
+            pointer-events: none;
+        }
+
+        .nav-item {
+            position: relative;
+            z-index: 1;
+            flex: 1 1 0;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            padding: 7px 2px 6px;
+            background: none;
+            border: none;
+            border-radius: 999px;
+            color: rgba(235, 235, 245, 0.62);
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: 0.1px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: color 0.25s ease;
+        }
+
+        .nav-item.active {
+            color: var(--accent-blue);
+        }
+
+        .nav-icon-svg {
+            width: 22px;
+            height: 22px;
+            fill: currentColor;
+        }
+
+        /* Toast */
+        .toast {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-100px);
+            background: rgba(40, 40, 40, 0.9);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: 500;
+            z-index: 4000;
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .toast.show {
+            transform: translateX(-50%) translateY(0);
+        }
+
+
+
+        /* ---------- Mini Soundboard tab (4 x 4, liquid glass) ---------- */
+        .sb-panel {
+            border-radius: 28px; padding: 10px; margin-bottom: 12px;
+            display: flex; align-items: center; gap: 8px;
+            background: linear-gradient(180deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.04) 100%), rgba(34,34,40,0.42);
+            -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
+            border: 0.5px solid rgba(255,255,255,0.16);
+            box-shadow: 0 8px 24px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -1px 0 rgba(255,255,255,0.06);
+        }
+        .sb-step, .sb-chip, .sb-stop {
+            border: 0; cursor: pointer; color: #fff; font-weight: 700;
+            background: linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.08) 100%);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.38), inset 0 0 0 0.5px rgba(255,255,255,0.16), 0 2px 6px rgba(0,0,0,0.25);
+            transition: transform .18s cubic-bezier(0.2,0.9,0.3,1.3), filter .15s;
+        }
+        .sb-step:active, .sb-chip:active, .sb-stop:active { transform: scale(0.92); filter: brightness(1.25); }
+        .sb-step { width: 44px; height: 44px; border-radius: 999px; font-size: 22px; color: var(--accent-teal); }
+        .sb-vol { flex: 1; white-space: nowrap; text-align: center; font-size: 13px; font-weight: 700; letter-spacing: .4px; color: var(--text-secondary); }
+        .sb-chip { border-radius: 999px; padding: 0 14px; height: 44px; font-size: 11px; color: var(--text-secondary); }
+        .sb-chip.on { color: #fff; background: linear-gradient(180deg, rgba(191,90,242,0.85) 0%, rgba(191,90,242,0.55) 100%); }
+        .sb-stop { border-radius: 999px; padding: 0 16px; height: 44px; font-size: 11px; background: linear-gradient(180deg, rgba(255,69,58,0.85) 0%, rgba(255,69,58,0.55) 100%); }
+
+        .sb-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+        .sb-pad {
+            --tint: 255,255,255;
+            position: relative; z-index: 0; overflow: hidden;
+            aspect-ratio: 1 / 1; min-width: 0; padding: 4px;
+            border: 0; border-radius: 22px; cursor: pointer; color: #fff;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+            font-size: 11px; font-weight: 700; line-height: 1.15; word-break: break-word; text-align: center;
+            background: linear-gradient(180deg, rgba(var(--tint),0.30) 0%, rgba(var(--tint),0.10) 100%), rgba(34,34,40,0.40);
+            -webkit-backdrop-filter: blur(14px) saturate(180%); backdrop-filter: blur(14px) saturate(180%);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.35), 0 1px 3px rgba(0,0,0,0.35),
+                        inset 0 1px 0 rgba(255,255,255,0.40), inset 0 -1px 0 rgba(0,0,0,0.18), inset 0 0 0 0.5px rgba(255,255,255,0.22);
+            transition: transform .18s cubic-bezier(0.2,0.9,0.3,1.3), filter .15s;
+        }
+        .sb-pad::before {   /* specular cap */
+            content: ""; position: absolute; z-index: -1; top: 1px; left: 1px; right: 1px; height: 50%;
+            border-radius: 21px 21px 50% 50% / 21px 21px 14px 14px;
+            background: linear-gradient(180deg, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0.01) 100%);
+            pointer-events: none;
+        }
+        .sb-pad:active { transform: scale(0.92); filter: brightness(1.3); }
+        .sb-pad .ic { font-size: 24px; }
+        .sb-pad.empty { opacity: .45; }
+        .sb-pad.t-blue { --tint: 10,132,255; }
+        .sb-pad.t-green { --tint: 48,209,88; }
+        .sb-pad.t-red { --tint: 255,69,58; }
+        .sb-pad.t-teal { --tint: 100,210,255; }
+        .sb-pad.t-purple { --tint: 191,90,242; }
+        .sb-pad.t-orange { --tint: 255,159,10; }
+
+        /* Adjustment overlay (shows what was just changed: No overlap / soundboard volume) */
+        .sb-adj {
+            position: fixed; left: 50%; top: 50%; z-index: 4500;
+            transform: translate(-50%, -50%) scale(.9); opacity: 0; pointer-events: none;
+            min-width: 220px; padding: 16px 22px; border-radius: 18px; text-align: center;
+            background: rgba(30,30,34,.94); border: 1px solid rgba(255,255,255,.12);
+            box-shadow: 0 14px 40px rgba(0,0,0,.55); transition: opacity .18s, transform .18s;
+        }
+        .sb-adj.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+        .sb-adj .t { font-size: 11px; font-weight: 700; letter-spacing: .8px; color: var(--text-secondary); }
+        .sb-adj .v { font-size: 26px; font-weight: 800; margin-top: 4px; }
+        .sb-adj .bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.14); margin-top: 10px; overflow: hidden; }
+        .sb-adj .bar > i { display: block; height: 100%; width: 0; background: var(--accent-teal); border-radius: 3px; transition: width .15s; }
+
+        /* =====================================================================
+           LIQUID GLASS LAYER (buttons + lists)
+           Loaded after the base rules so it only adds depth: translucent fills,
+           specular top highlight, soft inner rim light, tinted glow.
+           Only old-WebKit-safe syntax. Heavy blur is used on big panels only
+           (not on every button) so older phones stay smooth.
+           ===================================================================== */
+
+        /* ---- Coloured action buttons: tinted glass with a glossy cap + glow ---- */
+        .btn-playback,
+        .btn-action {
+            position: relative;
+            z-index: 0;                                   /* own stacking context so the gloss can sit under the label */
+            background-image: -webkit-linear-gradient(top, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.04) 48%, rgba(0,0,0,0.10) 100%);
+            background-image: linear-gradient(180deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.04) 48%, rgba(0,0,0,0.10) 100%);
+            box-shadow:
+                0 4px 12px rgba(0,0,0,0.28),
+                0 1px 3px rgba(0,0,0,0.35),
+                inset 0 1px 0 rgba(255,255,255,0.20),
+                inset 0 -1px 0 rgba(0,0,0,0.18),
+                inset 0 0 0 0.5px rgba(255,255,255,0.22);
+            -webkit-transition: -webkit-transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.3), -webkit-filter 0.18s ease, box-shadow 0.18s ease;
+            transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.3), filter 0.18s ease, box-shadow 0.18s ease;
+        }
+
+        /* curved specular highlight across the top half */
+        .btn-playback::before,
+        .btn-action::before,
+        .btn-num::before,
+        .btn-fn::before,
+        .modal-btn::before {
+            content: "";
+            position: absolute;
+            z-index: -1;
+            top: 1px;
+            left: 1px;
+            right: 1px;
+            height: 52%;
+            border-radius: 13px 13px 50% 50% / 13px 13px 12px 12px;
+            background-image: -webkit-linear-gradient(top, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.01) 100%);
+            background-image: linear-gradient(180deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.01) 100%);
+            pointer-events: none;
+        }
+        .btn-num::before, .btn-fn::before { background-image: linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.01) 100%); }
+
+        .btn-playback:active,
+        .btn-action:active {
+            -webkit-transform: scale(0.94);
+            transform: scale(0.94);
+            -webkit-filter: brightness(1.14) saturate(1.1);
+            filter: brightness(1.14) saturate(1.1);
+            box-shadow:
+                0 2px 6px rgba(0,0,0,0.30),
+                inset 0 1px 0 rgba(255,255,255,0.38),
+                inset 0 -1px 0 rgba(0,0,0,0.15),
+                inset 0 0 12px rgba(255,255,255,0.10);
+        }
+
+        /* colour-tinted glow under each coloured button */
+        .btn-blue   { box-shadow: 0 4px 12px rgba(10,132,255,0.18),  0 1px 3px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.20), inset 0 -1px 0 rgba(0,0,0,0.18), inset 0 0 0 0.5px rgba(255,255,255,0.22); }
+        .btn-green  { box-shadow: 0 4px 12px rgba(48,209,88,0.18),   0 1px 3px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.32), inset 0 -1px 0 rgba(0,0,0,0.15), inset 0 0 0 0.5px rgba(255,255,255,0.25); }
+        .btn-orange { box-shadow: 0 4px 12px rgba(255,159,10,0.18),  0 1px 3px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.20), inset 0 -1px 0 rgba(0,0,0,0.18), inset 0 0 0 0.5px rgba(255,255,255,0.22); }
+        .btn-red    { box-shadow: 0 4px 12px rgba(255,69,58,0.18),   0 1px 3px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.20), inset 0 -1px 0 rgba(0,0,0,0.18), inset 0 0 0 0.5px rgba(255,255,255,0.22); }
+        .btn-purple { box-shadow: 0 4px 12px rgba(191,90,242,0.18),  0 1px 3px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.20), inset 0 -1px 0 rgba(0,0,0,0.18), inset 0 0 0 0.5px rgba(255,255,255,0.22); }
+        .btn-teal   { box-shadow: 0 4px 12px rgba(100,210,255,0.18), 0 1px 3px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.32), inset 0 -1px 0 rgba(0,0,0,0.15), inset 0 0 0 0.5px rgba(255,255,255,0.25); }
+
+        /* ---- Neutral glass keys: number pad + function toggles ---- */
+        .btn-num,
+        .btn-fn {
+            position: relative;
+            z-index: 0;
+            background-color: rgba(44, 44, 58, 0.46);
+            background-image: -webkit-linear-gradient(top, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.02) 100%);
+            background-image: linear-gradient(180deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.02) 100%);
+            border: 0.5px solid rgba(255,255,255,0.16);
+            box-shadow:
+                0 4px 12px rgba(0,0,0,0.28),
+                0 1px 3px rgba(0,0,0,0.28),
+                inset 0 1px 0 rgba(255,255,255,0.20),
+                inset 0 -1px 0 rgba(255,255,255,0.06);
+            -webkit-transition: -webkit-transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.3), background-color 0.15s ease, box-shadow 0.18s ease;
+            transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.3), background-color 0.15s ease, box-shadow 0.18s ease;
+        }
+
+        .btn-num:active,
+        .btn-fn:active {
+            -webkit-transform: scale(0.94);
+            transform: scale(0.94);
+            background-color: rgba(90, 90, 112, 0.55);
+            box-shadow:
+                0 2px 6px rgba(0,0,0,0.30),
+                inset 0 1px 0 rgba(255,255,255,0.42),
+                inset 0 0 14px rgba(255,255,255,0.12);
+        }
+
+        /* ---- Panels: frosted glass with a rim light ---- */
+        .song-list,
+        .adj-grid,
+        .digital-screen {
+            background-color: rgba(34, 34, 46, 0.44);
+            background-image: -webkit-linear-gradient(top, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 100%);
+            background-image: linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 100%);
+            -webkit-backdrop-filter: blur(22px) saturate(170%);
+            backdrop-filter: blur(22px) saturate(170%);
+            border: 0.5px solid rgba(255,255,255,0.16);
+            box-shadow:
+                0 10px 30px rgba(0,0,0,0.38),
+                0 2px 6px rgba(0,0,0,0.25),
+                inset 0 1px 0 rgba(255,255,255,0.20),
+                inset 0 -1px 0 rgba(255,255,255,0.06);
+        }
+
+        .digital-screen {
+            background-color: rgba(8, 14, 24, 0.55);       /* darker, like a glass-covered display */
+            text-shadow: 0 0 8px rgba(100,210,255,0.32);
+        }
+
+        /* list rows: faint glass hairlines + a glassy press state */
+        .song-item {
+            border-bottom: 0.5px solid rgba(255,255,255,0.08);
+            -webkit-transition: background-color 0.15s ease, box-shadow 0.15s ease;
+            transition: background-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .song-item:active {
+            background-color: rgba(255,255,255,0.10);
+            background-image: -webkit-linear-gradient(top, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 100%);
+            background-image: linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 100%);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), inset 0 0 18px rgba(255,255,255,0.06);
+        }
+
+        /* badges become little glass pills */
+        .song-code {
+            background-color: rgba(10,132,255,0.16);
+            border: 0.5px solid rgba(10,132,255,0.38);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.20);
+            border-radius: 999px;
+        }
+        .song-type {
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.18);
+            border-radius: 999px;
+        }
+
+        /* inner step buttons (KEY / TEMPO / VOLUME) */
+        .adj-btn-box {
+            background-color: rgba(255,255,255,0.06);
+            border: 0.5px solid rgba(255,255,255,0.14);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(255,255,255,0.04);
+        }
+        .adj-step-btn:active {
+            background-color: rgba(255,255,255,0.16);
+            box-shadow: inset 0 0 14px rgba(255,255,255,0.10);
+        }
+        .adj-divider { background-color: rgba(255,255,255,0.12); }
+
+        /* search field + segmented control */
+        .search-input,
+        .segmented-control {
+            background-color: rgba(44, 44, 58, 0.42);
+            background-image: -webkit-linear-gradient(top, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.02) 100%);
+            background-image: linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.02) 100%);
+            -webkit-backdrop-filter: blur(18px) saturate(160%);
+            backdrop-filter: blur(18px) saturate(160%);
+            border: 0.5px solid rgba(255,255,255,0.16);
+            box-shadow: 0 4px 14px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(255,255,255,0.05);
+        }
+        .search-input:focus {
+            border-color: rgba(100,210,255,0.55);
+            box-shadow: 0 0 0 2px rgba(100,210,255,0.14), 0 4px 14px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.26);
+        }
+        .segment-btn.active {
+            background-color: rgba(255,255,255,0.14);
+            background-image: -webkit-linear-gradient(top, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.05) 100%);
+            background-image: linear-gradient(180deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.05) 100%);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.40), inset 0 0 0 0.5px rgba(255,255,255,0.12), 0 2px 8px rgba(0,0,0,0.30);
+        }
+
+        /* connection pill */
+        .connection-status {
+            background-color: rgba(44, 44, 58, 0.42);
+            background-image: -webkit-linear-gradient(top, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.02) 100%);
+            background-image: linear-gradient(180deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.02) 100%);
+            border: 0.5px solid rgba(255,255,255,0.18);
+            box-shadow: 0 4px 14px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.28);
+        }
+
+        /* ---- Song action sheet ---- */
+        .modal-sheet {
+            background-image: -webkit-linear-gradient(top, rgba(255,255,255,0.07) 0%, rgba(255,255,255,0.01) 100%);
+            background-image: linear-gradient(180deg, rgba(255,255,255,0.07) 0%, rgba(255,255,255,0.01) 100%);
+            border-top: 0.5px solid rgba(255,255,255,0.22);
+            box-shadow: 0 -10px 40px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.28);
+        }
+        .modal-btn {
+            position: relative;
+            z-index: 0;
+            background-image: -webkit-linear-gradient(top, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.03) 50%, rgba(0,0,0,0.08) 100%);
+            background-image: linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.03) 50%, rgba(0,0,0,0.08) 100%);
+            box-shadow:
+                0 4px 12px rgba(0,0,0,0.26),
+                inset 0 1px 0 rgba(255,255,255,0.26),
+                inset 0 -1px 0 rgba(0,0,0,0.15),
+                inset 0 0 0 0.5px rgba(255,255,255,0.18);
+            -webkit-transition: -webkit-transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.3), -webkit-filter 0.18s ease;
+            transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.3), filter 0.18s ease;
+        }
+        .modal-btn:active {
+            -webkit-transform: scale(0.97);
+            transform: scale(0.97);
+            -webkit-filter: brightness(1.12);
+            filter: brightness(1.12);
+        }
+        .modal-btn.cancel { background-image: none; box-shadow: none; }
+        .modal-btn.cancel::before { display: none; }
+
+        /* No backdrop-filter support (very old WebKit): fall back to more opaque panels */
+        @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+            .song-list, .adj-grid { background-color: rgba(30, 30, 42, 0.92); }
+            .digital-screen { background-color: rgba(8, 14, 24, 0.92); }
+            .search-input, .segmented-control { background-color: rgba(44, 44, 58, 0.92); }
+        }
+
+        /* Fallback for old Safari (< 14.1): flexbox "gap" is unsupported there,
+           so emulate it with margins. Browsers that support "inset" also support flex gap. */
+        @supports not (inset: 0) {
+            .remote-layout > * + * { margin-top: 12px; }
+            .brand > * + * { margin-left: 10px; }
+            .connection-status > * + * { margin-left: 6px; }
+            .btn-playback > * + * { margin-top: 4px; }
+            .btn-action > * + * { margin-top: 3px; }
+            .btn-fn > * + * { margin-top: 4px; }
+            .adj-col > * + * { margin-top: 6px; }
+            .song-info > * + * { margin-top: 5px; }
+            .song-meta-row > * + * { margin-left: 7px; }
+            .modal-sheet > * + * { margin-top: 12px; }
+            .nav-item > * + * { margin-top: 4px; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="app-header">
+    <div class="brand">
+        <img class="brand-logo" src="data:image/png;base64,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" alt="SongHub - MIDI Karaoke Platform"
+             onerror="this.style.display='none';document.getElementById('brandFallback').style.display='block';">
+        <h1 id="brandFallback" class="brand-title" style="display:none;">SongHub</h1>
+    </div>
+    <div class="connection-status">
+        <div id="statusDot" class="status-dot"></div>
+        <span id="connectionText">Connected</span>
+    </div>
+</div>
+
+<!-- TAB 1: REMOTE -->
+<div id="tab-remote" class="tab-content active">
+    <div class="remote-layout">
+
+        <!-- Digital 6-Digit Display -->
+        <div class="digital-screen-container">
+            <div id="keypadScreen" class="digital-screen">000000</div>
+        </div>
+
+        <!-- Row 1: Playback Controls (4 colored buttons) -->
+        <div class="grid-4">
+            <button class="btn-playback btn-blue" onclick="sendCommand('replay')">
+                <span class="icon">↺</span>
+                <span class="label">REPLAY</span>
+            </button>
+            <button class="btn-playback btn-green" onclick="sendCommand('play_pause')">
+                <span class="icon">⏯</span>
+                <span class="label">PLAY/PAUSE</span>
+            </button>
+            <button class="btn-playback btn-orange" onclick="sendCommand('next')">
+                <span class="icon">⏭</span>
+                <span class="label">NEXT</span>
+            </button>
+            <button class="btn-playback btn-red" onclick="sendCommand('stop')">
+                <span class="icon">⏹</span>
+                <span class="label">STOP</span>
+            </button>
+        </div>
+
+        <!-- Numeric Keypad Grid (3x4) -->
+        <div class="keypad-grid">
+            <button class="btn-num" onclick="pressNum('1')">1</button>
+            <button class="btn-num" onclick="pressNum('2')">2</button>
+            <button class="btn-num" onclick="pressNum('3')">3</button>
+            <button class="btn-num" onclick="pressNum('4')">4</button>
+            <button class="btn-num" onclick="pressNum('5')">5</button>
+            <button class="btn-num" onclick="pressNum('6')">6</button>
+            <button class="btn-num" onclick="pressNum('7')">7</button>
+            <button class="btn-num" onclick="pressNum('8')">8</button>
+            <button class="btn-num" onclick="pressNum('9')">9</button>
+            <button class="btn-num" style="font-size: 15px; font-weight: bold; color: var(--accent-red);" onclick="clearKeypad()">CLR</button>
+            <button class="btn-num" onclick="pressNum('0')">0</button>
+            <button class="btn-num" style="font-size: 18px;" onclick="backspaceKeypad()">⌫</button>
+        </div>
+
+        <!-- Keypad Action Row (4 colored buttons) -->
+        <div class="grid-4">
+            <button class="btn-action btn-teal" onclick="submitKeypadAction('play')">
+                <span class="icon">▶</span>
+                <span class="label">PLAY NOW</span>
+            </button>
+            <button class="btn-action btn-orange" onclick="submitKeypadAction('reserve')">
+                <span class="icon">≡+</span>
+                <span class="label">RESERVE</span>
+            </button>
+            <button class="btn-action btn-purple" onclick="submitKeypadAction('priority')">
+                <span class="icon">≡1st</span>
+                <span class="label">1st RES</span>
+            </button>
+            <button class="btn-action btn-red" onclick="clearKeypad()">
+                <span class="icon">✕</span>
+                <span class="label">CANCEL</span>
+            </button>
+        </div>
+
+        <!-- Audio Steppers Grid (KEY, TEMPO, VOLUME) -->
+        <div class="adj-grid">
+            <!-- KEY column -->
+            <div class="adj-col">
+                <span class="adj-header">KEY</span>
+                <div class="adj-btn-box">
+                    <button class="adj-step-btn" onclick="sendCommand('key', 1)">▲</button>
+                    <div class="adj-divider"></div>
+                    <button class="adj-step-btn" onclick="sendCommand('key', -1)">▼</button>
+                </div>
+            </div>
+            <!-- TEMPO column -->
+            <div class="adj-col">
+                <span class="adj-header">TEMPO</span>
+                <div class="adj-btn-box">
+                    <button class="adj-step-btn" onclick="sendCommand('tempo', 1)">▲</button>
+                    <div class="adj-divider"></div>
+                    <button class="adj-step-btn" onclick="sendCommand('tempo', -1)">▼</button>
+                </div>
+            </div>
+            <!-- VOLUME column -->
+            <div class="adj-col">
+                <span class="adj-header">VOLUME</span>
+                <div class="adj-btn-box">
+                    <button class="adj-step-btn" onclick="sendCommand('volume', 10)">▲</button>
+                    <div class="adj-divider"></div>
+                    <button class="adj-step-btn" onclick="sendCommand('volume', -10)">▼</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Function Toggles Row (5 buttons: MELODY, MPX, BGV, PROJ, MODE) -->
+        <div class="grid-5">
+            <button class="btn-fn" onclick="sendCommand('melody')">
+                <span class="icon">♪</span>
+                <span class="label">MELODY</span>
+            </button>
+            <button class="btn-fn" onclick="sendCommand('mpx')">
+                <span class="icon">💬</span>
+                <span class="label">MPX</span>
+            </button>
+            <button class="btn-fn" onclick="sendCommand('bgv')">
+                <span class="icon">🎬</span>
+                <span class="label">BGV</span>
+            </button>
+            <button class="btn-fn" onclick="sendCommand('vocal_toggle')">
+                <span class="icon">📱</span>
+                <span class="label">PROJ</span>
+            </button>
+            <button class="btn-fn" onclick="sendCommand('toggle_mode')">
+                <span class="icon">⇄</span>
+                <span class="label">MODE</span>
+            </button>
+        </div>
+
+    </div>
+</div>
+
+<!-- TAB 2: SONGS CATALOG -->
+<div id="tab-songs" class="tab-content">
+    <div class="search-container">
+        <svg class="search-icon-svg" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+        <input type="text" id="searchInput" class="search-input" placeholder="Search song, artist, or code..." oninput="filterSongs()">
+    </div>
+    <div class="segmented-control">
+        <button id="sortTitleBtn" class="segment-btn active" onclick="setSort('title', this)">Title</button>
+        <button id="sortArtistBtn" class="segment-btn" onclick="setSort('artist', this)">Artist</button>
+        <button id="sortCodeBtn" class="segment-btn" onclick="setSort('code', this)">Code</button>
+    </div>
+    <div id="songList" class="song-list">
+        <div style="padding: 24px; text-align: center; color: var(--text-secondary);">Loading song database...</div>
+    </div>
+</div>
+
+<!-- TAB 3: QUEUE -->
+<div id="tab-queue" class="tab-content">
+    <div class="section-title" style="font-size: 12px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; margin-bottom: 8px;">Current Queue (<span id="queueCountHeader">0</span>)</div>
+    <div id="queueList" class="song-list">
+        <div style="padding: 24px; text-align: center; color: var(--text-secondary);">Queue is empty</div>
+    </div>
+</div>
+
+<!-- TAB 4: FAVORITES -->
+<div id="tab-favorites" class="tab-content">
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+        <div class="section-title" style="font-size: 12px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase;">Favorites (<span id="favCountHeader">0</span>)</div>
+        <button class="segment-btn" style="flex:none; padding:6px 14px; background:var(--card-hover); color:var(--accent-blue);" onclick="refreshFavorites(true)">Refresh</button>
+    </div>
+    <div class="search-container">
+        <svg class="search-icon-svg" viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+        <input type="text" id="favSearchInput" class="search-input" placeholder="Search favorites..." oninput="renderFavorites()">
+    </div>
+    <div id="favList" class="song-list">
+        <div style="padding: 24px; text-align: center; color: var(--text-secondary);">Loading favorites...</div>
+    </div>
+</div>
+
+<!-- Modal Action Sheet for Song Selection -->
+<div id="songModalOverlay" class="modal-overlay" onclick="closeSongModal(event)">
+    <div class="modal-sheet" onclick="event.stopPropagation()">
+        <div class="modal-song-info">
+            <div id="modalSongTitle" class="modal-song-title">Song Title</div>
+            <div id="modalSongMeta" class="modal-song-meta">Artist (#1001)</div>
+        </div>
+        <button class="modal-btn primary" onclick="handleModalAction('play')">PLAY NOW</button>
+        <button class="modal-btn reserve" onclick="handleModalAction('reserve')">RESERVE</button>
+        <button class="modal-btn priority" onclick="handleModalAction('priority')">1st RESERVE</button>
+        <button class="modal-btn cancel" onclick="closeSongModal()">CANCEL</button>
+    </div>
+</div>
+
+<!-- Modal Action Sheet for Queue Item -->
+<div id="queueModalOverlay" class="modal-overlay" onclick="closeQueueModal(event)">
+    <div class="modal-sheet" onclick="event.stopPropagation()">
+        <div class="modal-song-info">
+            <div id="modalQueueSongTitle" class="modal-song-title">Song Title</div>
+            <div id="modalQueueSongMeta" class="modal-song-meta">Artist (#1001)</div>
+        </div>
+        <button class="modal-btn primary" onclick="handleQueueModalAction('play')">PLAY NOW</button>
+        <button class="modal-btn" style="background-color: var(--accent-red); color: white;" onclick="handleQueueModalAction('delete')">DELETE</button>
+        <button class="modal-btn cancel" onclick="closeQueueModal()">CANCEL</button>
+    </div>
+</div>
+
+<!-- iOS Bottom Navigation Bar -->
+<nav class="bottom-nav" id="bottomNav" style="--n:5;">
+    <div class="nav-indicator" aria-hidden="true"></div>
+    <button class="nav-item active" onclick="switchTab('remote', this)">
+        <svg class="nav-icon-svg" viewBox="0 0 24 24"><path d="M15 7.5V2H9v5.5l3 3 3-3zM7.5 9H2v6h5.5l3-3-3-3zM9 16.5V22h6v-5.5l-3-3-3 3zM16.5 9l-3 3 3 3H22V9h-5.5z"/></svg>
+        <span>Remote</span>
+    </button>
+    <button class="nav-item" onclick="switchTab('sounds', this)">
+        <svg class="nav-icon-svg" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+        <span>Sounds</span>
+    </button>
+    <button class="nav-item" onclick="switchTab('songs', this)">
+        <svg class="nav-icon-svg" viewBox="0 0 24 24"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0-2-.9-2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12z"/></svg>
+        <span>Catalog</span>
+    </button>
+    <button class="nav-item" onclick="switchTab('favorites', this)">
+        <svg class="nav-icon-svg" viewBox="0 0 24 24"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+        <span>Favorites</span>
+    </button>
+    <button class="nav-item" onclick="switchTab('queue', this)">
+        <svg class="nav-icon-svg" viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 10H7v-2h10v2zm0-4H7V7h10v2z"/></svg>
+        <span>Queue (<span id="queueCountBadge">0</span>)</span>
+    </button>
+</nav>
+
+<!-- Mini Soundboard tab (4 x 4: Cheers / Applause / Boo + 13 pads named in the app's Settings) -->
+<div id="tab-sounds" class="tab-content">
+    <div class="sb-panel">
+        <button class="sb-step" onclick="sbVolume(-10)">−</button>
+        <div id="sbVolText" class="sb-vol">VOL 100%</div>
+        <button class="sb-step" onclick="sbVolume(10)">+</button>
+        <button id="sbOverlapBtn" class="sb-chip" onclick="sbToggleOverlap()">NO OVERLAP</button>
+        <button class="sb-stop" onclick="sbStop()">STOP</button>
+    </div>
+    <div id="sbGrid" class="sb-grid"></div>
+</div>
+<div id="sbAdj" class="sb-adj"><div class="t" id="sbAdjTitle"></div><div class="v" id="sbAdjValue"></div><div class="bar" id="sbAdjBar"><i></i></div></div>
+
+<div id="toast" class="toast">Command Sent</div>
+
+<script>
+    // WebSocket Connection to RemoteBroadcastingService on port 48080
+    let ws;
+    let songs = [];
+    let filteredSongs = [];
+    let queue = [];
+    let favorites = [];
+    let currentCodeInput = "";
+    let selectedSongForModal = null;
+
+    function initWebSocket() {
+        const host = window.location.hostname || "127.0.0.1";
+        const wsUrl = "ws://" + host + ":48080";
+        ws = new WebSocket(wsUrl);
+        ws.binaryType = "arraybuffer";
+
+        ws.onopen = function() {
+            document.getElementById("statusDot").classList.remove("disconnected");
+            document.getElementById("connectionText").innerText = "Connected";
+            console.log("Connected to SongHub host");
+            // Request database and state from host
+            sendCommand("get_database");
+            sendCommand("get_state");
+            sendCommand("get_favorites");
+            sendCommand("get_soundboard");
+        };
+
+        ws.onclose = function() {
+            document.getElementById("statusDot").classList.add("disconnected");
+            document.getElementById("connectionText").innerText = "Reconnecting";
+            console.log("Disconnected. Reconnecting in 3s...");
+            setTimeout(initWebSocket, 3000);
+        };
+
+        ws.onerror = function(err) {
+            document.getElementById("statusDot").classList.add("disconnected");
+        };
+
+        ws.onmessage = function(event) {
+            if (event.data instanceof ArrayBuffer) {
+                const bytes = new Uint8Array(event.data);
+                if (bytes.length > 0 && bytes[0] === 9) {
+                    const payloadBytes = bytes.subarray(1);
+                    let jsonText;
+                    if (window.TextDecoder) {
+                        jsonText = new TextDecoder("utf-8").decode(payloadBytes);
+                    } else {
+                        let s = "";
+                        for (let k = 0; k < payloadBytes.length; k++) s += String.fromCharCode(payloadBytes[k]);
+                        jsonText = decodeURIComponent(escape(s));
+                    }
+                    try {
+                        const dbArray = JSON.parse(jsonText);
+                        songs = dbArray.map(item => ({
+                            code: String(item.c || item.code),
+                            title: item.n || item.title || "Unknown Title",
+                            artist: item.a || item.artist || "Unknown Artist",
+                            type: String(item.t || item.type || "").toUpperCase()
+                        }));
+                        filterSongs();
+                        showToast("Song list fetched!");
+                    } catch(e) {
+                        console.error("Error parsing database JSON", e);
+                    }
+                }
+                return;
+            }
+
+            try {
+                const data = JSON.parse(event.data);
+                if (data.type === "soundboard") {
+                    applySoundboardState(data, sbExpect);
+                    sbExpect = null;
+                    return;
+                }
+                if (data.type === "favorites") {
+                    const list = data.favorites || [];
+                    favorites = list.map(item => ({
+                        code: String(item.c || item.code),
+                        title: item.n || item.title || "Unknown Title",
+                        artist: item.a || item.artist || "Unknown Artist",
+                        type: String(item.t || item.type || "").toUpperCase()
+                    }));
+                    renderFavorites();
+                    return;
+                }
+                if (data.songs || data.list) {
+                    const list = data.songs || data.list || [];
+                    songs = list.map(item => ({
+                        code: String(item.c || item.code),
+                        title: item.n || item.title || "Unknown Title",
+                        artist: item.a || item.artist || "Unknown Artist",
+                        type: String(item.t || item.type || "").toUpperCase()
+                    }));
+                    filterSongs();
+                    renderQueue();
+                    showToast("Song list fetched!");
+                }
+                if (data.queue) {
+                    queue = data.queue;
+                    renderQueue();
+                }
+                if (data.type === "state_update" && data.queue) {
+                    queue = data.queue;
+                    renderQueue();
+                }
+            } catch(e) {}
+        };
+    }
+
+    // Short toast text per command. Return "" (or remove the entry) to show nothing.
+    function songLabel(code) {
+        const s = songs.find(x => Number(x.code) === Number(code));
+        return s ? s.title : String(code).padStart(6, "0");
+    }
+
+    const COMMAND_TOASTS = {
+        get_database: () => "",                       // silent; "Song list fetched!" is shown on reply
+        play:         p => "Playing: " + songLabel(p),
+        reserve:      p => "Reserved: " + songLabel(p),
+        priority:     p => "Priority: " + songLabel(p),
+        play_pause:   () => "Play / Pause",
+        replay:       () => "Replay",
+        next:         () => "Next song",
+        stop:         () => "Stopped",
+        key:          p => p > 0 ? "Key up" : "Key down",
+        tempo:        p => p > 0 ? "Tempo up" : "Tempo down",
+        volume:       p => p > 0 ? "Volume up" : "Volume down",
+        melody:       () => "Melody",
+        mpx:          () => "MPX",
+        bgv:          () => "BGV",
+        vocal_toggle: () => "Vocal",
+        toggle_mode:  () => "Mode changed"
+    };
+
+    function sendCommand(action, payload = null) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ action: action, payload: payload }));
+            const build = COMMAND_TOASTS[action];
+            const msg = build ? build(payload) : "";
+            if (msg) showToast(msg);
+        } else if (action !== "get_database") {
+            showToast("Not connected");
+        }
+    }
+
+    // Live number pressing: mirror every keypad press to the app (silent - no toast, no error when offline).
+    // The app ignores these if "Live Number Pressing" is turned off in its Settings.
+    function sendLive(action, payload = null) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ action: action, payload: payload }));
+        }
+    }
+
+
+    /* ---------- Mini Soundboard (tab) ----------
+       Button numbers: 0 Cheers, 1 Applause, 2 Boo, 3..15 = Pad 1..13.
+       Actions sent to the host: sb_play (n) / sb_stop / sb_volume (+-10) / sb_overlap / get_soundboard.
+       The host answers with {type:"soundboard", volume, noOverlap, pads:[{label, has}]}. */
+    const SB_PAD_COUNT = 13;
+    let sbState = { volume: 100, noOverlap: false, pads: [] };
+    let sbAdjTimer;
+
+    function sbPadInfo(i) {
+        const p = sbState.pads[i];
+        return p || { label: "-", has: false };
+    }
+
+    function renderSoundboard() {
+        const grid = document.getElementById("sbGrid");
+        if (!grid) return;
+        let h = "";
+        const fixed = [["t-blue", "👏", "CHEERS"], ["t-green", "🙌", "APPLAUSE"], ["t-red", "👎", "BOO"]];
+        fixed.forEach(function(f, n) {
+            h += '<button class="sb-pad ' + f[0] + '" onclick="sbPlay(' + n + ')"><span class="ic">' + f[1] + '</span>' + f[2] + '</button>';
+        });
+        const tints = ["t-teal", "t-purple", "t-orange", "t-blue"];
+        for (let i = 0; i < SB_PAD_COUNT; i++) {
+            const p = sbPadInfo(i);
+            h += '<button class="sb-pad ' + tints[i % 4] + (p.has ? "" : " empty") + '" onclick="sbPlay(' + (i + 3) + ')">' + escapeHtml(p.label) + '</button>';
+        }
+        grid.innerHTML = h;
+        document.getElementById("sbVolText").innerText = "VOL " + sbState.volume + "%";
+        const chip = document.getElementById("sbOverlapBtn");
+        chip.classList.toggle("on", !!sbState.noOverlap);
+        chip.innerText = sbState.noOverlap ? "✓ NO OVERLAP" : "NO OVERLAP";
+    }
+
+    function applySoundboardState(d, showAdj) {
+        const ovChanged = !!d.noOverlap !== !!sbState.noOverlap;
+        sbState = { volume: d.volume, noOverlap: !!d.noOverlap, pads: d.pads || [] };
+        renderSoundboard();
+        if (showAdj === "volume") showSbAdj("SOUNDBOARD VOLUME", sbState.volume + "%", sbState.volume);
+        if (showAdj === "overlap" && ovChanged) showSbAdj("NO OVERLAP", sbState.noOverlap ? "ON" : "OFF", null);
+    }
+
+    function showSbAdj(title, value, pct) {
+        document.getElementById("sbAdjTitle").innerText = title;
+        document.getElementById("sbAdjValue").innerText = value;
+        const bar = document.getElementById("sbAdjBar");
+        bar.style.display = pct === null ? "none" : "block";
+        if (pct !== null) bar.firstElementChild.style.width = pct + "%";
+        const el = document.getElementById("sbAdj");
+        el.classList.add("show");
+        clearTimeout(sbAdjTimer);
+        sbAdjTimer = setTimeout(function() { el.classList.remove("show"); }, 1200);
+    }
+
+    let sbExpect = null;   // which adjustment the next state reply should pop up
+
+    function openSoundboard() {
+        renderSoundboard();
+        sendLive("get_soundboard");   // names are read from the app each time the tab opens
+    }
+
+    function sbPlay(n) {
+        if (ws && ws.readyState === WebSocket.OPEN) sendLive("sb_play", n);
+        else showToast("Not connected");
+    }
+
+    function sbStop() {
+        if (ws && ws.readyState === WebSocket.OPEN) sendLive("sb_stop");
+        else showToast("Not connected");
+    }
+
+    function sbVolume(step) {
+        if (ws && ws.readyState === WebSocket.OPEN) { sbExpect = "volume"; sendLive("sb_volume", step); }
+        else showToast("Not connected");
+    }
+
+    function sbToggleOverlap() {
+        if (ws && ws.readyState === WebSocket.OPEN) { sbExpect = "overlap"; sendLive("sb_overlap"); }
+        else showToast("Not connected");
+    }
+
+    /* Digital Keypad Functions */
+    function pressNum(num) {
+        // Keep accepting taps: once 6 digits are entered, the oldest digit rolls off
+        currentCodeInput = (currentCodeInput + num).slice(-6);
+        updateKeypadScreen();
+        sendLive("digit", Number(num));
+    }
+
+    function backspaceKeypad() {
+        currentCodeInput = currentCodeInput.slice(0, -1);
+        updateKeypadScreen();
+        sendLive("digit_delete");
+    }
+
+    function clearKeypad(notifyApp = true) {
+        currentCodeInput = "";
+        updateKeypadScreen();
+        if (notifyApp) sendLive("digit_clear");
+    }
+
+    function updateKeypadScreen() {
+        const screen = document.getElementById('keypadScreen');
+        if (currentCodeInput === "") {
+            screen.innerText = "000000";
+        } else {
+            screen.innerText = currentCodeInput.padStart(6, "0");
+        }
+    }
+
+    function submitKeypadAction(actionType) {
+        if (currentCodeInput === "") {
+            showToast("Enter a song code");
+            return;
+        }
+        sendCommand(actionType, currentCodeInput);
+        clearKeypad(false); // the app clears its own typed number after play / reserve
+    }
+
+    /* Fast Song List & Event Delegation */
+    function filterSongs() {
+        const query = (document.getElementById('searchInput') ? document.getElementById('searchInput').value : "").toLowerCase();
+        filteredSongs = songs.filter(song =>
+            song.title.toLowerCase().includes(query) ||
+            song.artist.toLowerCase().includes(query) ||
+            song.code.includes(query)
+        );
+        renderSongs();
+    }
+
+    function renderSongs() {
+        const listContainer = document.getElementById('songList');
+
+        if (filteredSongs.length === 0) {
+            listContainer.innerHTML = '<div style="padding: 24px; text-align: center; color: var(--text-secondary);">No songs found</div>';
+            return;
+        }
+
+        let html = "";
+        const maxShow = Math.min(filteredSongs.length, 300);
+        for (let i = 0; i < maxShow; i++) {
+            const song = filteredSongs[i];
+            html += `
+                <div class="song-item" data-index="${i}">
+                    <div class="song-info">${songInfoHtml(song)}</div>
+                    <span class="action-arrow">&rsaquo;</span>
+                </div>
+            `;
+        }
+        listContainer.innerHTML = html;
+    }
+
+    // Shared row content: title on its own line, then "#code  TYPE  artist" underneath
+    function songInfoHtml(song) {
+        var typeBadge = song.type
+            ? '<span class="song-type ' + (song.type === "MP3" ? "mp3" : "midi") + '">' + escapeHtml(song.type) + '</span>'
+            : "";
+        return '<span class="song-title">' + escapeHtml(song.title) + '</span>' +
+               '<div class="song-meta-row">' +
+                   '<span class="song-code">#' + escapeHtml(song.code) + '</span>' +
+                   typeBadge +
+                   '<span class="song-artist">' + escapeHtml(song.artist) + '</span>' +
+               '</div>';
+    }
+
+    function escapeHtml(str) {
+        return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // Fast Event Delegation for Song Click
+    document.getElementById('songList').addEventListener('click', function(e) {
+        let item = e.target;
+        while (item && item !== this && !(item.classList && item.classList.contains('song-item'))) {
+            item = item.parentNode;
+        }
+        if (!item || item === this) return;
+        const index = item.getAttribute('data-index');
+        if (index !== null && filteredSongs[index]) {
+            openSongModal(filteredSongs[index]);
+        }
+    });
+
+    /* Modal Dialog */
+    function openSongModal(song) {
+        selectedSongForModal = song;
+        document.getElementById('modalSongTitle').innerText = song.title;
+        document.getElementById('modalSongMeta').innerText = `${song.artist} (#${song.code})`;
+        document.getElementById('songModalOverlay').classList.add('show');
+    }
+
+    function closeSongModal() {
+        document.getElementById('songModalOverlay').classList.remove('show');
+        selectedSongForModal = null;
+    }
+
+    function handleModalAction(actionType) {
+        if (!selectedSongForModal) return;
+        const song = selectedSongForModal;
+        closeSongModal();
+        sendCommand(actionType, song.code);
+    }
+
+    function renderQueue() {
+        const queueList = document.getElementById('queueList');
+        const queueCountHeader = document.getElementById('queueCountHeader');
+        const queueCountBadge = document.getElementById('queueCountBadge');
+
+        if (!queueList) return;
+        queueCountHeader.innerText = queue.length;
+        queueCountBadge.innerText = queue.length;
+
+        if (queue.length === 0) {
+            queueList.innerHTML = '<div style="padding: 24px; text-align: center; color: var(--text-secondary);">Queue is empty</div>';
+            return;
+        }
+
+        let html = "";
+        for (let i = 0; i < queue.length; i++) {
+            const code = queue[i];
+            const song = songs.find(s => Number(s.code) === Number(code)) || { code: code, title: `Song #${code}`, artist: "Unknown Artist", type: "" };
+            html += `
+                <div class="song-item queue-item" data-code="${escapeHtml(song.code)}" data-index="${i}">
+                    <div class="song-info">${songInfoHtml(song)}</div>
+                    <span class="action-arrow">&rsaquo;</span>
+                </div>
+            `;
+        }
+        queueList.innerHTML = html;
+    }
+
+    document.getElementById('queueList').addEventListener('click', function(e) {
+        let item = e.target;
+        while (item && item !== this && !(item.classList && item.classList.contains('song-item'))) {
+            item = item.parentNode;
+        }
+        if (!item || item === this) return;
+        const code = item.getAttribute('data-code');
+        if (code) {
+            const song = songs.find(s => Number(s.code) === Number(code)) || { code: code, title: `Song #${code}`, artist: "Unknown Artist", type: "" };
+            openQueueModal(song);
+        }
+    });
+
+    let selectedSongForQueueModal = null;
+
+    function openQueueModal(song) {
+        selectedSongForQueueModal = song;
+        document.getElementById('modalQueueSongTitle').innerText = song.title;
+        document.getElementById('modalQueueSongMeta').innerText = `${song.artist} (#${song.code})`;
+        document.getElementById('queueModalOverlay').classList.add('show');
+    }
+
+    function closeQueueModal() {
+        document.getElementById('queueModalOverlay').classList.remove('show');
+        selectedSongForQueueModal = null;
+    }
+
+    function handleQueueModalAction(actionType) {
+        if (!selectedSongForQueueModal) return;
+        const song = selectedSongForQueueModal;
+        closeQueueModal();
+        if (actionType === 'play') {
+            sendCommand('play', song.code);
+            sendCommand('remove', song.code);
+        } else if (actionType === 'delete') {
+            sendCommand('remove', song.code);
+        }
+    }
+
+    function setSort(criteria, btnElement) {
+        document.querySelectorAll('.segment-btn').forEach(btn => btn.classList.remove('active'));
+        if (btnElement) btnElement.classList.add('active');
+
+        songs.sort((a, b) => {
+            if (criteria === 'title') return a.title.localeCompare(b.title);
+            if (criteria === 'artist') return a.artist.localeCompare(b.artist);
+            if (criteria === 'code') return parseInt(a.code) - parseInt(b.code);
+        });
+        filterSongs();
+    }
+
+    /* Favorites */
+    function renderFavorites() {
+        const listContainer = document.getElementById('favList');
+        const q = (document.getElementById('favSearchInput').value || "").trim().toLowerCase();
+        const shown = q ? favorites.filter(s =>
+            s.title.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q) || s.code.includes(q)) : favorites;
+
+        document.getElementById('favCountHeader').innerText = favorites.length;
+
+        if (shown.length === 0) {
+            listContainer.innerHTML = '<div style="padding: 24px; text-align: center; color: var(--text-secondary);">' +
+                (favorites.length === 0 ? 'No favorites yet' : 'No favorites found') + '</div>';
+            return;
+        }
+
+        let html = "";
+        for (let i = 0; i < shown.length; i++) {
+            const song = shown[i];
+            html += `
+                <div class="song-item" data-code="${escapeHtml(song.code)}">
+                    <div class="song-info">${songInfoHtml(song)}</div>
+                    <span class="action-arrow">&rsaquo;</span>
+                </div>
+            `;
+        }
+        listContainer.innerHTML = html;
+    }
+
+    function refreshFavorites(showMessage) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ action: "get_favorites", payload: null }));
+            if (showMessage) showToast("Favorites refreshed");
+        } else if (showMessage) {
+            showToast("Not connected");
+        }
+    }
+
+    document.getElementById('favList').addEventListener('click', function(e) {
+        let item = e.target;
+        while (item && item !== this && !(item.classList && item.classList.contains('song-item'))) {
+            item = item.parentNode;
+        }
+        if (!item || item === this) return;
+        const code = item.getAttribute('data-code');
+        const song = favorites.find(s => s.code === code);
+        if (song) openSongModal(song);
+    });
+
+    function switchTab(tabName, navElement) {
+        document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
+        document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
+
+        document.getElementById(`tab-${tabName}`).classList.add('active');
+        navElement.classList.add('active');
+        const navItems = Array.prototype.slice.call(document.querySelectorAll('.nav-item'));
+        document.getElementById('bottomNav').style.setProperty('--i', Math.max(0, navItems.indexOf(navElement)));
+        if (tabName === 'favorites') refreshFavorites(false); // always show the current list
+        if (tabName === 'sounds') openSoundboard();
+    }
+
+    let toastTimer = null;
+    function showToast(message) {
+        const toast = document.getElementById('toast');
+        toast.innerText = message;
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            toast.classList.remove('show');
+        }, 1400);
+    }
+
+    /* Size the scrolling lists from the VISIBLE viewport (iOS "60vh" includes the hidden URL bar) */
+    function fitLists() {
+        var h = Math.max(220, Math.round((window.innerHeight || document.documentElement.clientHeight || 600) * 0.6));
+        var ids = ['songList', 'queueList', 'favList'];
+        for (var i = 0; i < ids.length; i++) {
+            var el = document.getElementById(ids[i]);
+            if (el) el.style.maxHeight = h + 'px';
+        }
+    }
+    fitLists();
+    window.addEventListener('resize', fitLists, false);
+    window.addEventListener('orientationchange', function () { setTimeout(fitLists, 300); }, false);
+    // iOS Safari only applies :active styles when some touch listener exists
+    document.addEventListener('touchstart', function () {}, false);
+
+    // Start connection
+    initWebSocket();
+</script>
+</body>
+</html>
