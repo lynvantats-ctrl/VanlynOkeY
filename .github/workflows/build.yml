@@ -15,19 +15,25 @@ jobs:
           ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL: "true"
         run: |
           arduino-cli core update-index
-          arduino-cli core install esp32:esp32
+          arduino-cli core install esp32:esp32@2.0.17
           arduino-cli lib update-index
           arduino-cli lib install "Keypad"
           arduino-cli lib install --git-url https://github.com/T-vK/ESP32-BLE-Keyboard.git
 
       - name: Compile sketch
         run: |
+          set -euo pipefail
           SKETCH=$(find . -name '*.ino' -not -path './build/*' | head -n 1)
+          if [ -z "$SKETCH" ]; then
+            echo "Walang nahanap na .ino file"
+            exit 1
+          fi
           echo "Found sketch: $SKETCH"
           NAME=$(basename "$SKETCH" .ino)
           DIR=$(dirname "$SKETCH")
+          rm -rf "/tmp/sketch/$NAME"
           mkdir -p "/tmp/sketch/$NAME"
-          cp "$DIR"/*.ino "$DIR"/*.h "$DIR"/*.cpp "/tmp/sketch/$NAME/" 2>/dev/null || true
+          cp -r "$DIR"/. "/tmp/sketch/$NAME/"
           arduino-cli compile --fqbn esp32:esp32:esp32c3 --output-dir build "/tmp/sketch/$NAME"
 
       - name: Upload firmware
