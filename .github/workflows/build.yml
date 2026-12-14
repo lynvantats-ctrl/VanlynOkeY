@@ -21,7 +21,14 @@ jobs:
           arduino-cli lib install --git-url https://github.com/T-vK/ESP32-BLE-Keyboard.git
 
       - name: Compile sketch
-        run: arduino-cli compile --fqbn esp32:esp32:esp32c3 --output-dir build VanlynOkeY-hub
+        run: |
+          SKETCH=$(find . -name '*.ino' -not -path './build/*' | head -n 1)
+          echo "Found sketch: $SKETCH"
+          NAME=$(basename "$SKETCH" .ino)
+          DIR=$(dirname "$SKETCH")
+          mkdir -p "/tmp/sketch/$NAME"
+          cp "$DIR"/*.ino "$DIR"/*.h "$DIR"/*.cpp "/tmp/sketch/$NAME/" 2>/dev/null || true
+          arduino-cli compile --fqbn esp32:esp32:esp32c3 --output-dir build "/tmp/sketch/$NAME"
 
       - name: Upload firmware
         uses: actions/upload-artifact@v4
