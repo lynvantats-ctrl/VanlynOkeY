@@ -10,7 +10,7 @@ jobs:
 
       - uses: arduino/setup-arduino-cli@v2
 
-            - name: Install ESP32 platform and libraries
+      - name: Install ESP32 platform and libraries
         env:
           ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL: "true"
         run: |
