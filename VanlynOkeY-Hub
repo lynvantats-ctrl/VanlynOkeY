@@ -1,0 +1,84 @@
+‎#include <WiFi.h>
+‎#include <WebServer.h>
+‎#include <Keypad.h>
+‎#include <BleKeyboard.h>
+‎#include <string.h>
+‎
+‎const char* AP_NAME = ValynOkeY;
+‎const char* AP_PASSWORD = 123456789;
+‎
+‎WebServer server(80);
+‎BleKeyboard bleKeyboard(ValynOkeY, ValynOkeY, 100);
+‎
+‎const byte ROWS = 5;
+‎const byte COLS = 5;
+‎
+‎char keys[ROWS][COLS] = {
+‎  {'a', '1', '2', '3', 'm'},
+‎  {'+', '4', '5', '6', 't'},
+‎  {'-', '7', '8', '9', 'T'},
+‎  {'n', 's', '0', 'p', 'r'},
+‎  {'l', 'u', 'o', 'd', 'R'}
+‎};
+‎
+‎// Rows: GPIO0–GPIO4. Columns: GPIO5–GPIO9.
+‎byte rowPins[ROWS] = {0, 1, 2, 3, 4};
+‎byte colPins[COLS] = {5, 6, 7, 8, 9};
+‎
+‎Keypad keypad = Keypad(makeKeymap(keys), rowPins, colPins, ROWS, COLS);
+‎
+‎const unsigned long MULTITAP_TIMEOUT = 700;
+‎char pendingLetter = 0;
+‎char lastTapKey = 0;
+‎byte letterIndex = 0;
+‎unsigned long lastTapTime = 0;
+‎String lastButton = Ready;
+‎
+‎const char* lettersForKey(char key) {
+‎  switch (key) {
+‎    case '2': return ABC;
+‎    case '3': return DEF;
+‎    case '4': return GHI;
+‎    case '5': return JKL;
+‎    case '6': return MNO;
+‎    case '7': return PQRS;
+‎    case '8': return TUV;
+‎    case '9': return WXYZ;
+‎    default: return "";
+‎  }
+‎}
+‎
+‎bool isMultiTapKey(char key) {
+‎  return key >= '2' && key <= '9';
+‎}
+‎
+‎String buttonName(char key) {
+‎  switch (key) {
+‎    case 'a': return BGV;
+‎    case '1': return 1;
+‎    case '2': return Multi-tap ABC;
+‎    case '3': return Multi-tap DEF;
+‎    case '4': return Multi-tap GHI;
+‎    case '5': return Multi-tap JKL;
+‎    case '6': return Multi-tap MNO;
+‎    case '7': return Multi-tap PQRS;
+‎    case '8': return Multi-tap TUV;
+‎    case '9': return Multi-tap WXYZ;
+‎    case 'm': return Melody;
+‎    case '+': return Volume up;
+‎    case '-': return Volume down;
+‎    case 't': return Tempo+;
+‎    case 'T': return Tempo-;
+‎    case 'n': return Next song;
+‎    case 's': return Stop / Backspace;
+‎    case '0': return Space;
+‎    case 'p': return Play / Pause;
+‎    case 'r': return Reserve;
+‎    case 'l': return Left;
+‎    case 'u': return Up;
+‎    case 'o': return OK / Select;
+‎    case 'd': return Down;
+‎    case 'R': return Right;
+‎    default: return Unknown;
+‎  }
+‎}
