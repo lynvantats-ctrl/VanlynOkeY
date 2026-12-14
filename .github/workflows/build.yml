@@ -21,7 +21,7 @@ jobs:
           arduino-cli lib install --git-url https://github.com/T-vK/ESP32-BLE-Keyboard.git
 
       - name: Compile sketch
-        run: arduino-cli compile --fqbn esp32:esp32:esp32c3 --output-dir build .
+        run: arduino-cli compile --fqbn esp32:esp32:esp32c3 --output-dir build VanlynOkeY-hub
 
       - name: Upload firmware
         uses: actions/upload-artifact@v4
