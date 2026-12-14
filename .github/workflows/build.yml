@@ -10,13 +10,15 @@ jobs:
 
       - uses: arduino/setup-arduino-cli@v2
 
-      - name: Install ESP32 platform and libraries
+            - name: Install ESP32 platform and libraries
+        env:
+          ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL: "true"
         run: |
           arduino-cli core update-index
           arduino-cli core install esp32:esp32
           arduino-cli lib update-index
           arduino-cli lib install "Keypad"
-          arduino-cli lib install "ESP32 BLE Keyboard"
+          arduino-cli lib install --git-url https://github.com/T-vK/ESP32-BLE-Keyboard.git
 
       - name: Compile sketch
         run: arduino-cli compile --fqbn esp32:esp32:esp32c3 --output-dir build VanlynOkeY-hub
