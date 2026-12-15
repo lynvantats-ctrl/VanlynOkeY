@@ -34,7 +34,10 @@ jobs:
           rm -rf "/tmp/sketch/$NAME"
           mkdir -p "/tmp/sketch/$NAME"
           cp -r "$DIR"/. "/tmp/sketch/$NAME/"
-          arduino-cli compile --fqbn esp32:esp32:esp32c3 --output-dir build "/tmp/sketch/$NAME"
+          arduino-cli compile \
+            --fqbn esp32:esp32:esp32c3:PartitionScheme=huge_app \
+            --output-dir build \
+            "/tmp/sketch/$NAME"
 
       - name: Upload firmware
         uses: actions/upload-artifact@v4
