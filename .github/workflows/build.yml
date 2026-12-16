@@ -1,47 +1,105 @@
-name: Build
+name: Build VanlynOkeY Firmware
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
+    env:
+      CORE_VERSION: "2.0.17"
+      FQBN: "esp32:esp32:esp32c3:CDCOnBoot=cdc,CPUFreq=160,FlashMode=dio,FlashFreq=80,FlashSize=4M,PartitionScheme=default"
+      SKETCH: "VanlynOkeY/VanlynOkeY.ino"
+      OUT: "build"
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
 
-      - uses: arduino/setup-arduino-cli@v2
+      - name: Set up Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
 
-      - name: Install ESP32 platform and libraries
-        env:
-          ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL: "true"
+      - name: Cache ESP32 Arduino core
+        uses: actions/cache@v4
+        with:
+          path: ~/.arduino15
+          key: ${{ runner.os }}-esp32-${{ env.CORE_VERSION }}-v1
+
+      - name: Install ESP32 core and BLE Keyboard library
         run: |
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls \
+            https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core update-index
-          arduino-cli core install esp32:esp32@2.0.17
-          arduino-cli lib update-index
-          arduino-cli lib install "Keypad"
-          arduino-cli lib install --git-url https://github.com/T-vK/ESP32-BLE-Keyboard.git
+          arduino-cli core install "esp32:esp32@${CORE_VERSION}"
+          arduino-cli lib install "ESP32 BLE Keyboard@0.3.2"
 
       - name: Compile sketch
         run: |
-          set -euo pipefail
-          SKETCH=$(find . -name '*.ino' -not -path './build/*' | head -n 1)
-          if [ -z "$SKETCH" ]; then
-            echo "Walang nahanap na .ino file"
-            exit 1
-          fi
-          echo "Found sketch: $SKETCH"
-          NAME=$(basename "$SKETCH" .ino)
-          DIR=$(dirname "$SKETCH")
-          rm -rf "/tmp/sketch/$NAME"
-          mkdir -p "/tmp/sketch/$NAME"
-          cp -r "$DIR"/. "/tmp/sketch/$NAME/"
+          mkdir -p "${OUT}"
           arduino-cli compile \
-            --fqbn esp32:esp32:esp32c3:PartitionScheme=huge_app \
-            --output-dir build \
-            "/tmp/sketch/$NAME"
+            --fqbn "${FQBN}" \
+            --output-dir "${OUT}" \
+            --export-binaries \
+            "${SKETCH}"
+          ls -lh "${OUT}"
 
-      - name: Upload firmware
+      - name: Install esptool
+        run: python -m pip install --quiet "esptool==4.8.1"
+
+      - name: Create merged ESP32-C3 binary
+        run: |
+          test -f "${OUT}/VanlynOkeY.ino.bin"
+          test -f "${OUT}/VanlynOkeY.ino.bootloader.bin"
+          test -f "${OUT}/VanlynOkeY.ino.partitions.bin"
+
+          BOOT_APP0="${HOME}/.arduino15/packages/esp32/hardware/esp32/${CORE_VERSION}/tools/partitions/boot_app0.bin"
+          test -f "${BOOT_APP0}"
+
+          cp "${BOOT_APP0}" "${OUT}/boot_app0.bin"
+
+          python -m esptool \
+            --chip esp32c3 \
+            merge_bin \
+            --output "${OUT}/VanlynOkeY-esp32c3-merged.bin" \
+            --flash_mode dio \
+            --flash_freq 80m \
+            --flash_size 4MB \
+            0x0     "${OUT}/VanlynOkeY.ino.bootloader.bin" \
+            0x8000  "${OUT}/VanlynOkeY.ino.partitions.bin" \
+            0xe000  "${OUT}/boot_app0.bin" \
+            0x10000 "${OUT}/VanlynOkeY.ino.bin"
+
+      - name: Generate checksums
+        working-directory: build
+        run: |
+          sha256sum \
+            VanlynOkeY.ino.bin \
+            VanlynOkeY-esp32c3-merged.bin \
+            VanlynOkeY.ino.bootloader.bin \
+            VanlynOkeY.ino.partitions.bin \
+            boot_app0.bin \
+            > SHA256SUMS.txt
+
+      - name: Upload firmware artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: VanlynOkeY-ESP32-C3
-          path: build/*.bin
+          name: VanlynOkeY-ESP32C3
           if-no-files-found: error
+          retention-days: 30
+          path: |
+            build/VanlynOkeY.ino.bin
+            build/VanlynOkeY-esp32c3-merged.bin
+            build/VanlynOkeY.ino.bootloader.bin
+            build/VanlynOkeY.ino.partitions.bin
+            build/boot_app0.bin
+            build/SHA256SUMS.txt
