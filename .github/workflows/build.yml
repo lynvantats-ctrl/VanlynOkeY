@@ -32,7 +32,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.arduino15
-          key: ${{ runner.os }}-esp32-${{ env.CORE_VERSION }}-v1
+          key: ${{ runner.os }}-esp32-${{ env.CORE_VERSION }}-v2
 
       - name: Install ESP32 core and BLE Keyboard library
         run: |
@@ -41,7 +41,9 @@ jobs:
             https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core update-index
           arduino-cli core install "esp32:esp32@${CORE_VERSION}"
-          arduino-cli lib install "ESP32 BLE Keyboard@0.3.2"
+          arduino-cli lib update-index
+          arduino-cli lib install "ESP32 BLE Keyboard@0.3.2" || arduino-cli lib install "ESP32 BLE Keyboard" || arduino-cli lib install --git-url https://github.com/T-vK/ESP32-BLE-Keyboard.git
+          arduino-cli lib list
 
       - name: Compile sketch
         run: |
